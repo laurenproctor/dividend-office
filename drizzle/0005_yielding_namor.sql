@@ -1,0 +1,1 @@
+ALTER TABLE `portal_clients` ADD `stripe_price_id` text DEFAULT '' NOT NULL;

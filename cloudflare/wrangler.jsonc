@@ -1,0 +1,7 @@
+{
+  "name": "dividend-office",
+  "account_id": "284c7a7f756f5078c5eaf5f3a80c821b",
+  "main": "gateway.js",
+  "compatibility_date": "2026-12-05",
+  "workers_dev": true
+}

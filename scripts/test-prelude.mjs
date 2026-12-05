@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync,readdirSync} from 'node:fs';
+import {randomBytes} from 'node:crypto';
+import app from '../dist/server/index.js';
+const db=new DatabaseSync(':memory:');for(const f of readdirSync('drizzle').filter(f=>f.endsWith('.sql')))db.exec(readFileSync('drizzle/'+f,'utf8'));
+function prepared(sql,args=[]){return {bind(...values){return prepared(sql,values)},async first(){return db.prepare(sql).get(...args)??null},async all(){return {results:db.prepare(sql).all(...args)}},async run(){return db.prepare(sql).run(...args)},sql,args};}
+const env={DB:{prepare:prepared,async batch(statements){db.exec('BEGIN');try{const out=statements.map(s=>db.prepare(s.sql).run(...s.args));db.exec('COMMIT');return out;}catch(e){db.exec('ROLLBACK');throw e;}}},CONNECTION_ENCRYPTION_KEY:randomBytes(32).toString('base64url')};
+const identities={owner:['native-owner','laurenproctor32@gmail.com'],mary:['client-mary','mary@horizon.example'],other:['client-other','other@example.com']};
+async function call(path,method='GET',body,who='owner',origin='https://office.test'){const i=identities[who],r=await app.fetch(new Request('https://office.test/api/portal'+path,{method,headers:{...(i?{'oai-authenticated-user-id':i[0],'oai-authenticated-user-email':i[1]}:{}),Origin:origin,'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})}),env);return {status:r.status,data:await r.json()};}
+const horizon=(await call('/clients','POST',{name:'Horizon'})).data.id,other=(await call('/clients','POST',{name:'Other client'})).data.id;
+await call('/clients/'+horizon+'/setup','PATCH',{billingWaived:true,paperworkWaived:true});await call('/clients/'+other+'/setup','PATCH',{billingWaived:true,paperworkWaived:true});
+const invitation=(await call('/clients/'+horizon+'/invites','POST',{email:'mary@horizon.example'})).data;await call('/accept','POST',{token:new URL(invitation.invitationUrl).searchParams.get('invite')},'mary');
+const originalFetch=globalThis.fetch;let authValid=true,calls=0,lastBody='';
+globalThis.fetch=async(url,opts)=>{calls++;assert.equal(String(url),'https://my.prelude.software/horizon/api.pl');assert.equal(opts.method,'POST');assert.equal(opts.redirect,'error');lastBody=String(opts.body);if(!authValid)return new Response('<?xml version="1.0"?><api><response><success>0</success><errortext>Invalid authentication</errortext></response></api>',{status:200,headers:{'Content-Type':'application/xml'}});return new Response('<?xml version="1.0"?><api><success>1</success><number_of_rows>0</number_of_rows></api>',{status:200,headers:{'Content-Type':'application/xml'}});};
+const path='/clients/'+horizon+'/prelude/',credentials={clusterUrl:'https://my.prelude.software/horizon/',databaseName:'HORIZON',username:'HORIZON.API',password:'p<>&"assword'};
+assert.equal((await call('/clients/'+other+'/prelude/verify','POST',credentials,'mary')).status,403);assert.equal(calls,0);
+assert.equal((await call(path+'verify','POST',{...credentials,clusterUrl:'https://evil.example/horizon'},'mary')).status,502);assert.equal(calls,0);
+assert.equal((await call(path+'verify','POST',credentials,'mary','https://evil.example')).status,403);assert.equal(calls,0);
+const verified=await call(path+'verify','POST',credentials,'mary');assert.equal(verified.status,200);assert.equal(verified.data.databaseName,'HORIZON');assert.equal(verified.data.clusterUrl,'https://my.prelude.software/horizon');assert.ok(!JSON.stringify(verified.data).includes(credentials.password));assert.match(lastBody,/<password>p&lt;&gt;&amp;&quot;assword<\/password>/);assert.match(lastBody,/<value>-2147483648<\/value>/);
+let pending=db.prepare('SELECT * FROM prelude_pending WHERE id=?').get(verified.data.verificationId);assert.ok(pending.secret.startsWith('v1.'));assert.ok(!pending.secret.includes(credentials.password));
+assert.equal((await call(path+'connect','POST',{verificationId:pending.id,databaseName:'WRONG',confirm:true},'mary')).status,400);
+const connected=await call(path+'connect','POST',{verificationId:pending.id,databaseName:'HORIZON',confirm:true},'mary');assert.equal(connected.status,201);assert.equal(connected.data.connection.status,'connected');assert.ok(!JSON.stringify(connected.data).includes('secret'));
+assert.equal((await call(path+'connect','POST',{verificationId:pending.id,databaseName:'HORIZON',confirm:true},'mary')).status,410);
+assert.equal((await call(path+'test','POST',{},'mary')).status,200);
+let detail=(await call('/clients/'+horizon,'GET',null,'mary')).data;assert.equal(detail.prelude.database_name,'HORIZON');assert.equal(detail.prelude.username,'HORIZON.API');assert.equal(detail.connections.find(c=>c.provider==='Prelude').status,'connected');assert.ok(!JSON.stringify(detail).includes(credentials.password));assert.ok(!JSON.stringify(detail).includes('v1.'));
+assert.equal((await call('/clients/'+other+'/prelude/verify','POST',credentials)).status,409);
+authValid=false;assert.equal((await call(path+'test','POST',{},'mary')).status,401);assert.equal((await call(path+'status','GET',null,'mary')).data.connection.status,'needs_reconnect');authValid=true;
+const expire=(await call(path+'verify','POST',credentials,'mary')).data;db.prepare('UPDATE prelude_pending SET expires_at=? WHERE id=?').run('2000-01-01T00:00:00Z',expire.verificationId);assert.equal((await call(path+'connect','POST',{verificationId:expire.verificationId,databaseName:'HORIZON',confirm:true},'mary')).status,410);
+assert.equal((await call(path+'disconnect','POST',{},'other')).status,403);assert.equal((await call(path+'disconnect','POST',{},'mary')).data.disconnected,true);assert.equal(db.prepare('SELECT COUNT(*) AS n FROM prelude_credentials').get().n,0);assert.equal(db.prepare('SELECT COUNT(*) AS n FROM prelude_pending').get().n,0);
+globalThis.fetch=originalFetch;
+console.log('Passed: Prelude tenant isolation, CSRF, allowlisted HTTPS cluster URLs, XML escaping, encrypted passwords, verification confirmation, replay and expiry protection, duplicate database guard, test, reconnect, disconnect and secret redaction. Provider calls mocked; no live Prelude account connected.');

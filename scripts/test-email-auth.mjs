@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync,readdirSync} from 'node:fs';
+import app from '../dist/server/index.js';
+const base='https://ep-blue-union-bc4r8j2n.neonauth.c-16.us-east-1.aws.neon.tech/neondb/auth',origin='https://dividend-office-studio.laurenproctor.chatgpt.site';
+const email='office-auth-test-'+Date.now()+'@example.com',password=crypto.randomUUID()+'Aa7!';
+const call=(path,body,cookie='')=>fetch(base+path,{method:body?'POST':'GET',headers:{Origin:origin,'Content-Type':'application/json',...(cookie?{Cookie:cookie}:{})},...(body?{body:JSON.stringify(body)}:{})});
+const signup=await call('/sign-up/email',{email,password,name:'Synthetic auth validation'});assert.equal(signup.status,200,'Neon signup');
+const cookies=r=>r.headers.getSetCookie().map(v=>v.split(';')[0]).join('; ');
+let cookie=cookies(signup);const tokenResponse=await call('/token',null,cookie);const tokenData=await tokenResponse.json();assert.ok(tokenData.token,'JWT issued');const token=tokenData.token;const payload=JSON.parse(Buffer.from(token.split('.')[1],'base64url'));console.log('Token metadata:',{issuer:payload.iss,fields:Object.keys(payload)});
+const db=new DatabaseSync(':memory:');for(const f of readdirSync('drizzle').filter(f=>f.endsWith('.sql')))db.exec(readFileSync('drizzle/'+f,'utf8'));
+const env={DB:{prepare(sql){return {bind(...args){return {async first(){return db.prepare(sql).get(...args)??null},async run(){return db.prepare(sql).run(...args)}}}}}}};
+const local=async(path,body,session='')=>app.fetch(new Request(origin+path,{method:body?'POST':'GET',headers:{Origin:origin,'Content-Type':'application/json',Cookie:session},...(body?{body:JSON.stringify(body)}:{})}),env);
+const issued=await local('/api/email-session',{token});assert.equal(issued.status,200,'JWT accepted by Worker');const appCookie=issued.headers.get('Set-Cookie').split(';')[0];
+assert.equal((await local('/api/account',{workEmail:email},appCookie)).status,201);assert.equal((await local('/account/',null,appCookie)).status,200);assert.equal((await local('/account/')).status,302);assert.equal((await local('/api/account')).status,401);
+assert.equal((await call('/sign-in/email',{email,password:'incorrect-password'})).status,401);const login=await call('/sign-in/email',{email,password});assert.equal(login.status,200);cookie=cookies(login);assert.equal((await call('/get-session',null,cookie)).status,200);assert.equal((await call('/sign-out',{},cookie)).status,200);assert.equal((await local('/api/email-signout',{},appCookie)).status,200);console.log('Passed: real Neon signup, wrong password, login, provider logout, JWT validation, durable profile, cookie session and protected access. Synthetic validation account remains labelled in Neon.');

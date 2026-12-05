@@ -1,0 +1,1 @@
+ALTER TABLE `portal_connections` ADD `details` text DEFAULT '' NOT NULL;

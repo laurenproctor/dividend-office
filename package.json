@@ -1,0 +1,19 @@
+{
+  "name": "dividend-office",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "python3 scripts/build-worker.py",
+    "validate": "node scripts/validate-artifact.mjs",
+    "db:generate": "drizzle-kit generate"
+  },
+  "devDependencies": {
+    "drizzle-kit": "0.31.10",
+    "drizzle-orm": "0.45.2"
+  },
+  "dependencies": {
+    "@neon/auth": "^0.8.2",
+    "esbuild": "^0.28.2",
+    "jose": "^6.2.19"
+  }
+}
