@@ -14,6 +14,53 @@ async function billingState(env,client){if(client.billing_waived==='1')return {s
 async function paperworkState(db,client){const docs=await rows(db,'SELECT d.id, s.id AS signed FROM portal_documents d LEFT JOIN portal_signatures s ON s.document_id=d.id WHERE d.client_id = ? AND d.required = ? AND NOT EXISTS (SELECT 1 FROM office_engagements e WHERE e.document_id=d.id AND e.client_id=d.client_id AND e.state=\'withdrawn\')',client.id,'1');return client.paperwork_waived==='1'||(docs.length>0&&docs.every(d=>d.signed));}
 async function portalJSON(request,max=1048576){if(!request.headers.get('Content-Type')?.startsWith('application/json'))throw Error('Use a JSON request.');const raw=await request.text();if(raw.length>max)throw Error('This request is too large. Import up to 500 rows at a time.');const body=JSON.parse(raw);if(!body||typeof body!=='object'||Array.isArray(body))throw Error('Check the form.');return body;}
 
+
+function officeDateValid(v){return typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;}
+function officeInvoiceBalance(invoice,payments,asOf){
+ let principal=Number(invoice.amount_cents),weighted=0,cursor=invoice.due_on;
+ const ordered=payments.filter(p=>p.received_on<=asOf).sort((a,b)=>a.received_on.localeCompare(b.received_on));
+ for(const p of ordered){const end=p.received_on>cursor?p.received_on:cursor;weighted+=principal*Math.max(0,(Date.parse(end)-Date.parse(cursor))/86400000);principal-=Number(p.amount_cents);cursor=end;}
+ weighted+=principal*Math.max(0,(Date.parse(asOf)-Date.parse(cursor))/86400000);
+ return {paid_cents:Number(invoice.amount_cents)-principal,balance_cents:principal,estimated_late_cents:Math.round(weighted*18/36500),status:principal===0?'paid':asOf>invoice.due_on?'overdue':'open'};
+}
+async function financialRoute(request,db,user,owner,client,action){
+ const id=client.id,today=nowISO().slice(0,10);
+ if(action==='financial-ledger'&&request.method==='GET'){
+ const invoices=await rows(db,'SELECT i.* FROM office_invoices i WHERE client_id=? ORDER BY issued_on DESC LIMIT 200',id);
+ const result=[];
+ for(const i of invoices){const p=await rows(db,'SELECT amount_cents,received_on,reference FROM office_payments WHERE client_id=? AND invoice_id=? ORDER BY received_on',id,i.id);result.push({...i,...officeInvoiceBalance(i,p,today),payments:p});}
+ return json({invoices:result,as_of:today,late_fee_note:'Illustrative accrued charge only. Not billed or collected. Confirm legal and contractual applicability before assessment.'});
+ }
+ if(!owner)return json({error:'Only the office owner can issue invoices or record payments.'},403);
+ if(action==='financial-ledger/invoices'&&request.method==='POST'){
+ const b=await portalJSON(request,8192),eid=short(b.engagementId,36),kind=short(b.kind,20);
+ const e=await db.prepare('SELECT * FROM office_engagements WHERE id=? AND client_id=?').bind(eid,id).first();
+ if(!e||e.state!=='active'||!e.owner_hash)return json({error:'An active executed engagement is required.'},409);
+ const amounts={setup:e.setup_cents,project:e.project_cents,monthly:e.monthly_cents};
+ if(!Object.hasOwn(amounts,kind)||!Number.isSafeInteger(amounts[kind])||amounts[kind]<=0)return json({error:'No contracted fee for this category.'},400);
+ const period=kind==='monthly'?short(b.period,7):'once';
+ if(kind==='monthly'&&(!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)||period<e.start_date.slice(0,7)||period>today.slice(0,7)))return json({error:'Choose a billing month within the elapsed engagement period.'},400);
+ if(b.confirm!==true)return json({error:'Confirm this invoice is due under the signed billing schedule and does not duplicate Stripe billing.'},400);
+ const due=new Date(Date.parse(today)+30*86400000).toISOString().slice(0,10),iid=crypto.randomUUID();
+ const result=await db.prepare('INSERT INTO office_invoices (id,client_id,engagement_id,agreement_hash,fee_kind,period,amount_cents,issued_on,due_on,created_by,created_at) SELECT ?,client_id,id,owner_hash,?,?,?,?,?,?,? FROM office_engagements WHERE id=? AND client_id=? AND state=? AND owner_hash=? ON CONFLICT(engagement_id,fee_kind,period) DO NOTHING').bind(iid,kind,period,amounts[kind],today,due,user.userId,nowISO(),eid,id,'active',e.owner_hash).run();
+ if(!(result.meta?.changes??result.changes))return json({error:'Invoice already exists or engagement changed.'},409);
+ await audit(db,user,id,'invoice.issued',iid);
+ return json({id:iid,due_on:due},201);
+ }
+ if(action==='financial-ledger/payments'&&request.method==='POST'){
+ const b=await portalJSON(request,8192),iid=short(b.invoiceId,36),ref=short(b.reference,160),received=short(b.receivedOn,10),amount=b.amountCents;
+ const i=await db.prepare('SELECT * FROM office_invoices WHERE id=? AND client_id=?').bind(iid,id).first();
+ if(!i)return json({error:'Invoice not found.'},404);
+ if(!ref||!officeDateValid(received)||received<i.issued_on||received>today||!Number.isSafeInteger(amount)||amount<=0)return json({error:'Enter a valid received payment, date and unique reference.'},400);
+ const pid=crypto.randomUUID();
+ const result=await db.prepare('INSERT INTO office_payments (id,invoice_id,client_id,amount_cents,received_on,reference,created_by,created_at) SELECT ?,id,client_id,?,?,?,?,? FROM office_invoices WHERE id=? AND client_id=? AND amount_cents-COALESCE((SELECT SUM(amount_cents) FROM office_payments WHERE invoice_id=? AND client_id=?),0)>=? ON CONFLICT(client_id,reference) DO NOTHING').bind(pid,amount,received,ref,user.userId,nowISO(),iid,id,iid,id,amount).run();
+ if(!(result.meta?.changes??result.changes))return json({error:'Duplicate reference or payment exceeds outstanding principal.'},409);
+ await audit(db,user,id,'payment.recorded',pid);
+ return json({id:pid},201);
+ }
+ return json({error:'Not found.'},404);
+}
+
 async function engagementRoute(request,db,user,owner,client,action,env){
  const id=client.id, method=request.method;
  if(action==='engagements'&&method==='GET'){
@@ -83,6 +130,7 @@ async function portalRequest(request,env){const url=new URL(request.url),path=ur
  if(path==='/accept'&&request.method==='POST'){const b=await portalJSON(request,4096),token=short(b.token,64);if(token.length!==64)return json({error:'This invitation is not valid.'},400);const invite=await db.prepare('SELECT * FROM portal_invites WHERE token_hash = ?').bind(await hashText(token)).first();if(!invite||invite.revoked_at||invite.expires_at<nowISO()||invite.accepted_by&&invite.accepted_by!==user.userId)return json({error:'This invitation has expired or has already been used.'},410);if(invite.accepted_by){const member=await db.prepare('SELECT id FROM portal_members WHERE client_id=? AND user_id=?').bind(invite.client_id,user.userId).first();return member?json({accepted:true,clientId:invite.client_id}):json({error:'This invitation has already been used. Ask Lauren for a new invitation.'},410);}if(invite.email.toLowerCase()!==user.email.toLowerCase())return json({error:'Sign in using the email address Lauren invited.'},403);const id=await hashText(invite.client_id+'|'+user.userId);await db.batch([db.prepare('UPDATE portal_invites SET accepted_by = ? WHERE id = ? AND (accepted_by = ? OR accepted_by = ?) AND revoked_at = ?').bind(user.userId,invite.id,'',user.userId,''),db.prepare('INSERT INTO portal_members (id,client_id,user_id,email,created_at) SELECT ?,?,?,?,? WHERE EXISTS (SELECT 1 FROM portal_invites WHERE id = ? AND accepted_by = ? AND revoked_at = ?) ON CONFLICT(id) DO NOTHING').bind(id,invite.client_id,user.userId,user.email,nowISO(),invite.id,user.userId,'')]);const member=await db.prepare('SELECT id FROM portal_members WHERE id = ?').bind(id).first();if(!member)return json({error:'The invitation could not be accepted.'},409);await audit(db,user,invite.client_id,'invitation.accepted');return json({accepted:true,clientId:invite.client_id});}
  if(path==='/clients'&&request.method==='POST'){if(!owner)return json({error:'Only Lauren can create client accounts.'},403);const b=await portalJSON(request,4096),name=short(b.name,120);if(!name)return json({error:'Enter the client company name.'},400);const id=crypto.randomUUID();await db.prepare('INSERT INTO portal_clients (id,name,created_at) VALUES (?,?,?)').bind(id,name,nowISO()).run();await audit(db,user,id,'client.created',name);return json({id},201);}
  const match=/^\/clients\/([a-f0-9-]{36})(?:\/(.*))?$/.exec(path);if(!match)return json({error:'Not found.'},404);const id=match[1],action=match[2]||'',client=await clientAccess(request,db,id);if(!client)return json({error:'This client file is private.'},403);
+ if(action==='financial-ledger'||action.startsWith('financial-ledger/'))return await financialRoute(request,db,user,owner,client,action);
  if(action==='engagements'||action.startsWith('engagements/'))return await engagementRoute(request,db,user,owner,client,action,env);
  if(action.startsWith('acton/'))return handleActon(request,env,client,action.slice(6));
  if(action.startsWith('prelude/'))return handlePrelude(request,env,client,action.slice(8));
