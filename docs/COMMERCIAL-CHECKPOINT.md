@@ -129,3 +129,12 @@ Paperwork now groups the full agreement into engagement details, service scope, 
 Live first-month estimates sum setup, project, additional and monthly fees using integer cents. Retainer run rate is monthly fees times twelve. Both are explicitly estimates; neither changes the independently agreed initial total or invoice schedule. NET30 and the original capped, simple late-charge terms remain fixed. Invalid or duplicate service identifiers are rejected. Preview text uses plain text insertion and updates as valid fields change.
 
 Both builds and all 20 offline checks pass, including the prototype's $2,500/$5,000 example ($7,500 first month, $60,000 run rate), checkbox persistence, server-rendered selected scope, all 29 clauses and the existing draft/edit/review preview path. Tests exercise the DOM, not a rendered mobile browser. No production deployment, migration, client message or billing action occurred.
+
+
+## Contract-first editor
+
+The owner now edits highlighted passages in the full contract rather than completing a separate guided form. All structured fields appear at their corresponding contract positions. Missing or invalid entries are yellow; completed entries remain highlighted in green. Next item navigation moves focus to the first incomplete field, then to unchecked clause review prompts. Eight prompts flag commercial and processing clauses for consideration. These checkboxes are explicitly session-only and are not saved as approval evidence. Signing/date lines remain execution fields.
+
+The editor escapes entered text, retains the complete template, preserves prior selected services when opening older drafts, and saves through existing server rendering and revision checks. New contracts use the original four editable scope passages rather than service checkboxes. Completed plain-text preview, version downloads and internal-review requests remain available. The editor now appears first in owner Paperwork, ahead of manual document issuance.
+
+Both builds and all 20 offline checks pass. UI checks cover highlighted controls, progress, review prompts, focus navigation, safe markup, full preview, draft submission and client exclusion. The isolated preview still passes save/edit/review DOM checks. Remote D1, actual browser layout and mobile visual acceptance remain unverified. No production deployment, migration or client communication occurred.

@@ -11,7 +11,7 @@ async function until(check){for(let i=0;i<100;i++){if(check())return;await new P
 const click=label=>{const button=[...doc.querySelectorAll('button')].find(b=>b.textContent===label);assert.ok(button,label);button.click();};
 try{
  await until(()=>doc.getElementById('full-agreement'));
- click('Fill with sample terms');click('Preview all 29 sections');
+ click('Fill with sample terms');click('Preview complete agreement');
  assert.equal((doc.getElementById('agreement-preview-text').textContent.match(/^### \d+\./gm)||[]).length,29);
  click('Save draft');await until(()=>doc.querySelector('#agreement-register details'));
  click('Edit draft');doc.getElementById('agreement-service1').value='Revised sample scope';click('Save new draft revision');

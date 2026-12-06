@@ -35,7 +35,7 @@ function mockPreview(seed){
 }
 let html=readFileSync('public/account/index.html','utf8').replace(/<script\b[^>]*>[\s\S]*?<\/script>/g,'').replace(/<link\b[^>]*>/g,'');
 html=html.replace(/<header[\s\S]*?<\/header>/,'<header class="site-header"><strong>The Dividend Office · Agreement preview</strong></header>').replace(/<footer[\s\S]*?<\/footer>/,'').replace(/<button id="lamp-toggle"[\s\S]*?<\/button>/,'');
-html=html.replace('<main id="main">','<main id="main"><section class="portal-section"><h1>Try a sample agreement</h1><p>Sample data only. Drafts last until you close or reload this page. No client messages, signatures or payments.</p><button id="sample-fields" class="portal-button">Fill with sample terms</button></section>');
+html=html.replace('<main id="main">','<main id="main"><section class="portal-section"><h1>Edit a sample client contract</h1><p>Sample data only. Drafts last until you close or reload this page. No client messages, signatures or payments.</p><button id="sample-fields" class="portal-button">Fill with sample terms</button></section>');
 html=html.replace(/<a [^>]*data-tab="(?!paperwork)[^"]+"[^>]*>[\s\S]*?<\/a>/g,match=>match.replace('<a ','<a style="display:none" ')).replace(/<a data-email-signout[\s\S]*?<\/a>/,'');
 const css=['public/style.css','public/portal.css'].map(p=>readFileSync(p,'utf8')).join('\n');
 const script=s=>'<script>'+s.replace(/<\/script/gi,'<\\/script')+'</script>';
