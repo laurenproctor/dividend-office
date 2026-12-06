@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const main=document.querySelector('main');if(!main||document.body.matches('.signin-page,.account-page'))return;
+  const main=document.querySelector('main');if(!main||document.body.matches('.signin-page,.account-page,.portal-page'))return;
   const sections=[...main.children].filter(el=>el.tagName==='SECTION');if(!sections.length)return;
   const motion=matchMedia('(prefers-reduced-motion: reduce)');
   const normalize=text=>text.replace(/\s+/g,' ').trim();

@@ -1,4 +1,24 @@
 /* Shared application controls. Marketing pages keep their own presentation. */
+.portal-page,.portal-page *,.portal-page *::before,.portal-page *::after {
+ animation:none!important;
+ transition:none!important;
+ scroll-behavior:auto!important;
+}
+.portal-page summary,.portal-page summary *,.portal-page summary::before,.portal-page summary::after,
+.portal-page label,.portal-page label *,.portal-page select {
+ transform:none!important;
+ translate:none!important;
+ rotate:none!important;
+ scale:none!important;
+}
+.portal-page .connection-row::after {
+ content:'+';
+ width:auto;
+ height:auto;
+ border:0;
+ font:18px/1 Helvetica,Arial,sans-serif;
+}
+.portal-page .connection-entry[open]>.connection-row::after {content:'−'}
 .portal-page {
  --dashboard-space: 24px;
  --dashboard-border: color-mix(in srgb,var(--fg) 38%,var(--bg));
