@@ -1,0 +1,10 @@
+{
+ "name":"dividend-office",
+ "account_id":"284c7a7f756f5078c5eaf5f3a80c821b",
+ "main":"../.cloudflare-build/worker.js",
+ "compatibility_date":"2026-12-05",
+ "workers_dev":true,
+ "assets":{"directory":"../.cloudflare-build/public","binding":"ASSETS","run_worker_first":true},
+ "d1_databases":[{"binding":"DB","database_name":"dividend-office","database_id":"REPLACE_WITH_CREATED_DATABASE_ID","migrations_dir":"../drizzle"}],
+ "r2_buckets":[{"binding":"BUCKET","bucket_name":"dividend-office-files"}]
+}

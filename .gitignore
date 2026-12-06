@@ -1,2 +1,14 @@
 
 node_modules/
+.cloudflare-build/
+.dev.vars
+.env
+cloudflare/direct.jsonc
+.migration/
+
+dist/
+.audit/
+
+/public/agreement-builder.js
+
+.preview/

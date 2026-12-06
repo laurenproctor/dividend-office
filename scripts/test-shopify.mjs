@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync,readdirSync} from 'node:fs';
+import {randomBytes} from 'node:crypto';
+import app from '../dist/server/index.js';
+const db=new DatabaseSync(':memory:');for(const f of readdirSync('drizzle').filter(f=>f.endsWith('.sql')).sort())db.exec(readFileSync('drizzle/'+f,'utf8'));
+function prepared(sql,args=[]){return {bind(...values){return prepared(sql,values)},async first(){return db.prepare(sql).get(...args)??null},async all(){return {results:db.prepare(sql).all(...args)}},async run(){return db.prepare(sql).run(...args)},sql,args};}
+const env={DB:{prepare:prepared,async batch(statements){db.exec('BEGIN');try{const out=statements.map(s=>db.prepare(s.sql).run(...s.args));db.exec('COMMIT');return out;}catch(e){db.exec('ROLLBACK');throw e;}}},CONNECTION_ENCRYPTION_KEY:randomBytes(32).toString('base64url')};
+const identities={owner:['native-owner','laurenproctor32@gmail.com'],mary:['client-mary','mary@horizon.example'],other:['client-other','other@example.com']};
+async function call(path,method='GET',body,who='owner',origin='https://office.test'){const i=identities[who],r=await app.fetch(new Request('https://office.test/api/portal'+path,{method,headers:{...(i?{'oai-authenticated-user-id':i[0],'oai-authenticated-user-email':i[1]}:{}),Origin:origin,'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})}),env);return {status:r.status,data:await r.json()};}
+const horizon=(await call('/clients','POST',{name:'Horizon'})).data.id,other=(await call('/clients','POST',{name:'Other client'})).data.id;
+await call('/clients/'+horizon+'/setup','PATCH',{billingWaived:true,paperworkWaived:true});await call('/clients/'+other+'/setup','PATCH',{billingWaived:true,paperworkWaived:true});
+const invitation=(await call('/clients/'+horizon+'/invites','POST',{email:'mary@horizon.example'})).data;await call('/accept','POST',{token:new URL(invitation.invitationUrl).searchParams.get('invite')},'mary');
+const originalFetch=globalThis.fetch;let tokenValid=true,calls=0,lastRequest;
+globalThis.fetch=async(url,opts)=>{calls++;lastRequest={url:String(url),opts};assert.equal(String(url),'https://horizon-landscape.myshopify.com/admin/api/2026-10/graphql.json');assert.equal(opts.method,'POST');assert.equal(opts.redirect,'error');assert.equal(opts.headers['X-Shopify-Access-Token'],'shpat_synthetic_shopify_token_for_tests_only');if(!tokenValid)return Response.json({errors:'Unauthorized'},{status:401});return Response.json({data:{shop:{id:'gid://shopify/Shop/12345',name:'Horizon Landscape Supply',myshopifyDomain:'horizon-landscape.myshopify.com',primaryDomain:{url:'https://horizononline.example'}},currentAppInstallation:{accessScopes:[{handle:'read_customers'},{handle:'read_orders'},{handle:'read_products'}]}}});};
+const path='/clients/'+horizon+'/shopify/',credentials={shopDomain:'horizon-landscape.myshopify.com',accessToken:'shpat_synthetic_shopify_token_for_tests_only'};
+assert.equal((await call('/clients/'+other+'/shopify/verify','POST',credentials,'mary')).status,403);assert.equal(calls,0);
+assert.equal((await call(path+'verify','POST',{...credentials,shopDomain:'https://evil.example'},'mary')).status,502);assert.equal(calls,0);
+assert.equal((await call(path+'verify','POST',credentials,'mary','https://evil.example')).status,403);assert.equal(calls,0);
+const verified=await call(path+'verify','POST',credentials,'mary');assert.equal(verified.status,200);assert.equal(verified.data.shopId,'gid://shopify/Shop/12345');assert.equal(verified.data.shopName,'Horizon Landscape Supply');assert.deepEqual(verified.data.scopes,['read_customers','read_orders','read_products']);assert.ok(!JSON.stringify(verified.data).includes(credentials.accessToken));assert.equal(JSON.parse(lastRequest.opts.body).query.includes('currentAppInstallation'),true);
+let pending=db.prepare('SELECT * FROM shopify_pending WHERE id=?').get(verified.data.verificationId);assert.ok(pending.secret.startsWith('v1.'));assert.ok(!pending.secret.includes(credentials.accessToken));
+assert.equal((await call(path+'connect','POST',{verificationId:pending.id,shopId:'wrong',confirm:true},'mary')).status,400);
+const connected=await call(path+'connect','POST',{verificationId:pending.id,shopId:'gid://shopify/Shop/12345',confirm:true},'mary');assert.equal(connected.status,201);assert.equal(connected.data.connection.status,'connected');assert.ok(!JSON.stringify(connected.data).includes('secret'));
+assert.equal((await call(path+'connect','POST',{verificationId:pending.id,shopId:'gid://shopify/Shop/12345',confirm:true},'mary')).status,410);
+assert.equal((await call(path+'test','POST',{},'mary')).status,200);
+let detail=(await call('/clients/'+horizon,'GET',null,'mary')).data;assert.equal(detail.shopify.shop_domain,'horizon-landscape.myshopify.com');assert.equal(detail.connections.find(c=>c.provider==='Shopify').status,'connected');assert.ok(!JSON.stringify(detail).includes(credentials.accessToken));assert.ok(!JSON.stringify(detail).includes('v1.'));
+assert.equal((await call('/clients/'+other+'/shopify/verify','POST',credentials)).status,409);
+tokenValid=false;assert.equal((await call(path+'test','POST',{},'mary')).status,401);assert.equal((await call(path+'status','GET',null,'mary')).data.connection.status,'needs_reconnect');tokenValid=true;
+const expire=(await call(path+'verify','POST',credentials,'mary')).data;db.prepare('UPDATE shopify_pending SET expires_at=? WHERE id=?').run('2000-01-01T00:00:00Z',expire.verificationId);assert.equal((await call(path+'connect','POST',{verificationId:expire.verificationId,shopId:'gid://shopify/Shop/12345',confirm:true},'mary')).status,410);
+assert.equal((await call(path+'disconnect','POST',{},'other')).status,403);assert.equal((await call(path+'disconnect','POST',{},'mary')).data.disconnected,true);assert.equal(db.prepare('SELECT COUNT(*) AS n FROM shopify_credentials').get().n,0);assert.equal(db.prepare('SELECT COUNT(*) AS n FROM shopify_pending').get().n,0);
+globalThis.fetch=originalFetch;
+console.log('Passed: Shopify tenant isolation, CSRF, myshopify.com allowlisting, encrypted tokens, store and scope verification, confirmation, replay and expiry protection, duplicate store guard, test, reconnect, disconnect and secret redaction. Provider calls mocked; no live Shopify store connected.');

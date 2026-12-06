@@ -1,0 +1,14 @@
+import {readFile,mkdir,cp,writeFile} from 'node:fs/promises';
+import {build} from 'esbuild';
+const root=new URL('../',import.meta.url),out=new URL('.cloudflare-build/',root);
+await mkdir(out,{recursive:true});
+await build({entryPoints:[new URL('client/email-auth.js',root).pathname],bundle:true,minify:true,format:'iife',outfile:new URL('public/email-auth.js',root).pathname});
+await build({entryPoints:[new URL('client/agreement-builder.js',root).pathname],bundle:true,format:'iife',outfile:new URL('public/agreement-builder.js',root).pathname});
+await cp(new URL('public/',root),new URL('public/',out),{recursive:true});
+await writeFile(new URL('public/404.html',out),await readFile(new URL('public/404.html',root)));
+const modules=['email-auth','accounts','review-requests','acton','prelude','shopify','woocommerce','connection-secrets','hubspot','klaviyo','google-analytics','salesforce','demo','import-quality','portal'];
+const parts=await Promise.all(modules.map(name=>readFile(new URL('worker/'+name+'.js',root),'utf8')));
+parts.unshift(await readFile(new URL('shared/agreement-template.js',root),'utf8'));
+parts.push(await readFile(new URL('cloudflare/direct-entry.js',root),'utf8'));
+await build({stdin:{contents:parts.join('\n'),resolveDir:root.pathname,sourcefile:'direct-worker.js'},bundle:true,minify:true,format:'esm',platform:'browser',outfile:new URL('worker.js',out).pathname});
+console.log('Built independent Cloudflare Worker and static assets. No Sites proxy.');

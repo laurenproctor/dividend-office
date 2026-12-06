@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {demoData} from './demo-data.mjs';
+const data=demoData();
+assert.deepEqual(data,demoData());
+assert.equal(data.customers.length,data.expected.customers);
+assert.equal(data.orders.length,data.expected.orders);
+assert.equal(data.order_lines.length,data.expected.order_lines);
+assert(data.customers.every(c=>!c.email||c.email.endsWith('@example.invalid')));
+assert.equal(data.external_sends_enabled,false);
+const cutoff='2026-09-06';
+const dormant=data.customers.filter(c=>{const orders=data.orders.filter(o=>o.customer_id===c.id);return orders.length>=2&&orders.every(o=>o.ordered_at<cutoff);});
+assert.equal(dormant.length,40);
+assert.equal(dormant.filter(c=>c.email&&c.permission==='subscribed').length,data.expected.permission_eligible_dormant_buyers);
+console.log('Synthetic fixture validated:',data.expected);

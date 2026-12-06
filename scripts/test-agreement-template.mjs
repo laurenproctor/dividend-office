@@ -1,0 +1,25 @@
+import assert from 'node:assert/strict';
+import {readFileSync,readdirSync} from 'node:fs';
+import {spawnSync} from 'node:child_process';
+import {officeAgreementTemplate,officeAgreementFields,renderOfficeAgreement} from '../shared/agreement-template.js';
+assert.equal(officeAgreementTemplate,readFileSync('contracts/client-services-agreement.md','utf8'));
+assert.deepEqual([...officeAgreementTemplate.matchAll(/^### (\d+)\./gm)].map(x=>+x[1]),Array.from({length:29},(_,i)=>i+1));
+const fields=Object.fromEntries(officeAgreementFields.map(f=>[f.key,f.key.endsWith('Date')||f.key.startsWith('milestone')?'2024-02-29':f.key.endsWith('Fee')||f.key==='initialTotal'?'123.45':'Synthetic <script> content']));
+const result=renderOfficeAgreement(fields);assert.equal(result.setupCents,12345);
+assert.ok(result.body.includes('This agreement commences on 2024-02-29.'));
+assert.ok(result.body.includes('1.5% per month'));assert.ok(result.body.includes('simple, non-compounding'));
+assert.ok(!result.body.includes('[Start Date]'));assert.ok(!result.body.includes('—'));
+assert.throws(()=>renderOfficeAgreement({...fields,startDate:'2025-02-29'}));
+assert.throws(()=>renderOfficeAgreement({...fields,monthlyFee:'12.345'}));
+for(const path of ['public/portal.js','public/agreement-builder.js'])assert.equal(spawnSync(process.execPath,['--check',path]).status,0,'Browser script syntax: '+path);
+assert.ok(readFileSync('public/portal.js','utf8').includes('preview.textContent=rendered.body'),'Preview must insert plain text');
+assert.ok(readFileSync('public/account/index.html','utf8').indexOf('/agreement-builder.js')<readFileSync('public/account/index.html','utf8').indexOf('/portal.js'));
+console.log('Passed: exact supplied template, all 29 sections, client fields, cent precision, dates, plain-text preview and browser script syntax.');
+
+const selected=renderOfficeAgreement({...fields,selectedServices:['segmentation','office']});
+assert.deepEqual(selected.terms.selectedServices,['segmentation','office']);
+assert.ok(selected.body.includes('- Customer segmentation\n- Client Office access'));
+assert.ok(!selected.body.includes('- Strategic advisory'));
+assert.equal((selected.body.match(/^### \d+\./gm)||[]).length,29);
+for(const selectedServices of [[],['invalid'],['office','office'],'office'])assert.throws(()=>renderOfficeAgreement({...fields,selectedServices}));
+console.log('Passed: selected service rendering, retained 29 clauses and invalid/duplicate service rejection.');

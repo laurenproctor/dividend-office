@@ -5,11 +5,19 @@
   "scripts": {
     "build": "python3 scripts/build-worker.py",
     "validate": "node scripts/validate-artifact.mjs",
-    "db:generate": "drizzle-kit generate"
+    "db:generate": "drizzle-kit generate",
+    "test:google-analytics": "node scripts/test-google-analytics.mjs",
+    "test:hubspot": "node scripts/test-hubspot.mjs",
+    "test:salesforce": "node scripts/test-salesforce.mjs",
+    "test:shopify": "node scripts/test-shopify.mjs",
+    "test:woocommerce": "node scripts/test-woocommerce.mjs",
+    "test:offline": "node scripts/test-offline.mjs",
+    "build:cloudflare": "node scripts/build-cloudflare.mjs"
   },
   "devDependencies": {
     "drizzle-kit": "0.31.10",
-    "drizzle-orm": "0.45.2"
+    "drizzle-orm": "0.45.2",
+    "jsdom": "26.1.0"
   },
   "dependencies": {
     "@neon/auth": "^0.8.2",
