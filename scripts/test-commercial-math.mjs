@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {officeInvoiceBalance,officeBusinessDate,officeDateValid} from '../dist/server/index.js';
+assert.equal(officeBusinessDate(new Date('2026-12-06T02:00:00Z')),'2026-12-05');
+assert.equal(officeBusinessDate(new Date('2026-07-01T03:59:00Z')),'2026-06-30');
+assert.equal(officeDateValid('2024-02-29'),true);assert.equal(officeDateValid('2025-02-29'),false);
+const invoice={amount_cents:100000,due_on:'2024-02-28'};
+assert.equal(officeInvoiceBalance(invoice,[],'2024-02-28').estimated_late_cents,0);
+assert.equal(officeInvoiceBalance(invoice,[],'2024-03-01').estimated_late_cents,99);
+const partial=[{amount_cents:50000,received_on:'2024-02-29'}];
+const balance=officeInvoiceBalance(invoice,partial,'2024-03-01');
+assert.equal(balance.balance_cents,50000);assert.equal(balance.estimated_late_cents,74);
+assert.equal(officeInvoiceBalance(invoice,[{amount_cents:100000,received_on:'2024-02-27'}],'2024-03-01').estimated_late_cents,0);
+assert.equal(officeInvoiceBalance(invoice,[{amount_cents:100000,received_on:'2024-03-10'}],'2024-03-01').paid_cents,0);
+console.log('Passed: business timezone, leap days, partial/pre-due/future payments, simple estimated interest. Estimates are not assessments.');

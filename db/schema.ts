@@ -1,4 +1,5 @@
-import { sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import {sql} from 'drizzle-orm';
+import { sqliteTable, text, uniqueIndex, integer, index, check } from 'drizzle-orm/sqlite-core';
 export const accounts = sqliteTable('accounts', {
  userId: text('user_id').primaryKey(),
  workEmail: text('work_email').notNull(),
@@ -140,3 +141,55 @@ export const acton_credentials=sqliteTable('acton_credentials',{client_id:text('
 export const acton_pending=sqliteTable('acton_pending',{id:text('id').primaryKey(),client_id:text('client_id').notNull(),user_id:text('user_id').notNull(),region:text('region').notNull(),account_id:text('account_id').notNull(),account_name:text('account_name').notNull(),user_email:text('user_email').notNull(),secret:text('secret').notNull(),expires_at:text('expires_at').notNull(),consumed_at:text('consumed_at').notNull()});
 export const prelude_credentials=sqliteTable('prelude_credentials',{client_id:text('client_id').primaryKey(),cluster_url:text('cluster_url').notNull(),database_name:text('database_name').notNull(),username:text('username').notNull(),secret:text('secret').notNull(),verified_at:text('verified_at').notNull(),status:text('status').notNull()},table=>[uniqueIndex('prelude_database_tenant_unique').on(table.cluster_url,table.database_name)]);
 export const prelude_pending=sqliteTable('prelude_pending',{id:text('id').primaryKey(),client_id:text('client_id').notNull(),user_id:text('user_id').notNull(),cluster_url:text('cluster_url').notNull(),database_name:text('database_name').notNull(),username:text('username').notNull(),secret:text('secret').notNull(),expires_at:text('expires_at').notNull(),consumed_at:text('consumed_at').notNull()});
+
+export const office_engagements=sqliteTable('office_engagements',{
+ id: text('id').primaryKey().notNull(),
+ client_id: text('client_id').notNull().references(()=>portal_clients.id),
+ name: text('name').notNull(),
+ state: text('state').notNull(),
+ draft_body: text('draft_body').notNull(),
+ start_date: text('start_date').notNull(),
+ setup_cents: integer('setup_cents').notNull(),
+ project_cents: integer('project_cents').notNull(),
+ monthly_cents: integer('monthly_cents').notNull(),
+ signer_email: text('signer_email').notNull(),
+ document_id: text('document_id').references(()=>portal_documents.id),
+ owner_signer: text('owner_signer'),
+ owner_actor: text('owner_actor'),
+ owner_email: text('owner_email'),
+ owner_signed_at: text('owner_signed_at'),
+ owner_hash: text('owner_hash'),
+ created_at: text('created_at').notNull(),
+ updated_at: text('updated_at').notNull()
+},t=>[check('office_engagements_state',sql`state IN ('draft','sent','executed','onboarding','active','suspended','closed','terminated','withdrawn')`),check('office_engagements_fees',sql`setup_cents>=0 AND project_cents>=0 AND monthly_cents>=0`),index('office_engagements_client').on(t.client_id,t.created_at),uniqueIndex('office_engagements_document_id_unique').on(t.document_id)]);
+export const office_engagement_events=sqliteTable('office_engagement_events',{
+ id: text('id').primaryKey().notNull(),
+ engagement_id: text('engagement_id').notNull().references(()=>office_engagements.id),
+ client_id: text('client_id').notNull().references(()=>portal_clients.id),
+ actor_id: text('actor_id').notNull(),
+ event: text('event').notNull(),
+ created_at: text('created_at').notNull()
+},t=>[index('office_engagement_events_lookup').on(t.engagement_id,t.created_at)]);
+export const office_invoices=sqliteTable('office_invoices',{
+ id: text('id').primaryKey().notNull(),
+ client_id: text('client_id').notNull().references(()=>portal_clients.id),
+ engagement_id: text('engagement_id').notNull().references(()=>office_engagements.id),
+ agreement_hash: text('agreement_hash').notNull(),
+ fee_kind: text('fee_kind').notNull(),
+ period: text('period').notNull(),
+ amount_cents: integer('amount_cents').notNull(),
+ issued_on: text('issued_on').notNull(),
+ due_on: text('due_on').notNull(),
+ created_by: text('created_by').notNull(),
+ created_at: text('created_at').notNull()
+},t=>[check('office_invoices_amount',sql`amount_cents>0`),check('office_invoices_kind',sql`fee_kind IN ('setup','project','monthly')`),index('office_invoices_client').on(t.client_id,t.due_on),uniqueIndex('office_invoices_engagement_id_fee_kind_period_unique').on(t.engagement_id,t.fee_kind,t.period)]);
+export const office_payments=sqliteTable('office_payments',{
+ id: text('id').primaryKey().notNull(),
+ invoice_id: text('invoice_id').notNull().references(()=>office_invoices.id),
+ client_id: text('client_id').notNull().references(()=>portal_clients.id),
+ amount_cents: integer('amount_cents').notNull(),
+ received_on: text('received_on').notNull(),
+ reference: text('reference').notNull(),
+ created_by: text('created_by').notNull(),
+ created_at: text('created_at').notNull()
+},t=>[check('office_payments_amount',sql`amount_cents>0`),index('office_payments_invoice').on(t.invoice_id),uniqueIndex('office_payments_client_id_reference_unique').on(t.client_id,t.reference)]);

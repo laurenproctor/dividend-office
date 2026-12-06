@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync,readdirSync} from 'node:fs';
 import app from '../dist/server/index.js';
-const db=new DatabaseSync(':memory:');for(const f of readdirSync('drizzle').filter(f=>f.endsWith('.sql')))db.exec(readFileSync('drizzle/'+f,'utf8'));
+const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');for(const f of readdirSync('drizzle').filter(f=>f.endsWith('.sql')))db.exec(readFileSync('drizzle/'+f,'utf8'));
 function prepared(sql,args=[]){return {bind(...values){return prepared(sql,values)},async first(){return db.prepare(sql).get(...args)??null},async all(){return {results:db.prepare(sql).all(...args)}},async run(){return db.prepare(sql).run(...args)},sql,args};}
-const objects=new Map(),env={DB:{prepare:prepared,async batch(statements){db.exec('BEGIN');try{const out=statements.map(s=>({meta:db.prepare(s.sql).run(...s.args)}));db.exec('COMMIT');return out;}catch(e){db.exec('ROLLBACK');throw e;}}},BUCKET:{async put(key,value,opts){objects.set(key,{value,opts})},async get(key){const o=objects.get(key);return o?{body:o.value,httpMetadata:o.opts.httpMetadata}:null}}};
+const objects=new Map(),env={COMMERCIAL_WRITES_ENABLED:'1',COMMERCIAL_LEGAL_APPROVED:'1',DB:{prepare:prepared,async batch(statements){db.exec('BEGIN');try{const out=statements.map(s=>({meta:db.prepare(s.sql).run(...s.args)}));db.exec('COMMIT');return out;}catch(e){db.exec('ROLLBACK');throw e;}}},BUCKET:{async put(key,value,opts){objects.set(key,{value,opts})},async get(key){const o=objects.get(key);return o?{body:o.value,httpMetadata:o.opts.httpMetadata}:null}}};
 const identities={owner:['native-owner','laurenproctor32@gmail.com'],a:['client-a','alice@example.com'],b:['client-b','bob@example.com'],pretend:['neon:unverified','laurenproctor32@gmail.com']};
 async function call(path,method='GET',body,who='owner',origin='https://office.test'){const i=identities[who],r=await app.fetch(new Request('https://office.test/api/portal'+path,{method,headers:{...(i?{'oai-authenticated-user-id':i[0],'oai-authenticated-user-email':i[1]}:{}),Origin:origin,'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})}),env);return {status:r.status,data:await r.json()};}
 assert.equal((await call('/me','GET',null,'anon')).status,401);
@@ -34,9 +34,12 @@ const member=db.prepare('SELECT id FROM portal_members WHERE client_id=?').get(a
 const revoked=(await call('/clients/'+b+'/invites','POST',{email:'bob@example.com'})).data;const rt=new URL(revoked.invitationUrl).searchParams.get('invite');const ri=db.prepare('SELECT id FROM portal_invites WHERE client_id=?').get(b);await call('/clients/'+b+'/revoke-invite','POST',{id:ri.id});assert.equal((await call('/accept','POST',{token:rt},'b')).status,410);
 console.log('Passed: owner-only creation/invites, unverified-owner rejection, CSRF, invitation email binding, tenant isolation, onboarding gates, immutable signatures, all-or-nothing validation, import deduplication, profile privacy, notifications, revoked invites, removed access and preserved records.');
 
+ // Restore membership through a fresh invitation after the earlier removal test.
+ const restored=(await call('/clients/'+a+'/invites','POST',{email:'alice@example.com'})).data;
+ assert.equal((await call('/accept','POST',{token:new URL(restored.invitationUrl).searchParams.get('invite')},'a')).status,200);
  // Integrated engagement regression tests. No payment provider calls.
  env.STRIPE_SECRET_KEY='';
- await call('/clients/'+a+'/setup','PATCH',{customerId:'',billingWaived:true,paperworkWaived:false});
+ await call('/clients/'+a+'/setup','PATCH',{customerId:'',priceId:'',billingWaived:true,paperworkWaived:false});
  const base='/clients/'+a, draft={name:'Integrated test',body:'Exact reviewed terms',start:'2020-01-01',signerEmail:'alice@example.com',setupCents:10000,projectCents:0,monthlyCents:50000};
  assert.equal((await call(base+'/engagements','POST',draft,'a')).status,403);
  const created=await call(base+'/engagements','POST',draft);assert.equal(created.status,201);
@@ -57,3 +60,27 @@ console.log('Passed: owner-only creation/invites, unverified-owner rejection, CS
  assert.equal((await call(base+'/engagements/'+eid+'/transition','POST',{state:'active',ready:false})).status,400);
  assert.equal((await call(base+'/engagements/'+eid+'/transition','POST',{state:'active',ready:true})).status,200);
  console.log('Integrated engagement regression checks passed');
+// Financial mutation regression tests use only the disposable SQLite database.
+const invoiceBody={engagementId:eid,kind:'setup',confirm:true};
+delete env.COMMERCIAL_WRITES_ENABLED;
+assert.equal((await call(base+'/financial-ledger/invoices','POST',invoiceBody)).status,503);
+env.COMMERCIAL_WRITES_ENABLED='1';
+assert.equal((await call(base+'/financial-ledger/invoices','POST',invoiceBody,'a')).status,403);
+const invoice=await call(base+'/financial-ledger/invoices','POST',invoiceBody);assert.equal(invoice.status,201,JSON.stringify(invoice.data));
+assert.equal((await call(base+'/financial-ledger/invoices','POST',invoiceBody)).status,409);
+let ledger=(await call(base+'/financial-ledger')).data;const issuedInvoice=ledger.invoices[0];
+assert.equal(issuedInvoice.amount_cents,10000);assert.equal(issuedInvoice.balance_cents,10000);
+assert.equal((Date.parse(issuedInvoice.due_on)-Date.parse(issuedInvoice.issued_on))/86400000,30);
+const payment={invoiceId:invoice.data.id,amountCents:4000,receivedOn:issuedInvoice.issued_on,reference:'synthetic-bank-1'};
+assert.equal((await call(base+'/financial-ledger/payments','POST',payment)).status,201);
+assert.equal((await call(base+'/financial-ledger/payments','POST',payment)).status,409);
+assert.equal((await call(base+'/financial-ledger/payments','POST',{...payment,reference:'overpay',amountCents:6001})).status,409);
+assert.equal((await call(base+'/financial-ledger/payments','POST',{...payment,reference:'cross-tenant'},'b')).status,403);
+ledger=(await call(base+'/financial-ledger')).data;assert.equal(ledger.invoices[0].balance_cents,6000);
+// Stored-body corruption must prevent a signature, even when the supplied hash matches metadata.
+const corrupt=(await call(base+'/documents','POST',{title:'Synthetic corruption test',kind:'SOW',body:'original',required:false})).data.id;
+const corruptDoc=db.prepare('SELECT * FROM portal_documents WHERE id=?').get(corrupt);
+db.prepare('UPDATE portal_documents SET body=? WHERE id=?').run('tampered',corrupt);
+assert.equal((await call(base+'/sign','POST',{documentId:corrupt,bodyHash:corruptDoc.body_hash,signerName:'Alice',consent:true},'a')).status,409);
+assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[]);
+console.log('Passed: disabled commercial writes, invoice binding/duplicates, NET30, partial payments, duplicate payments, overpayments, tenant isolation and signature body-integrity checks.');
