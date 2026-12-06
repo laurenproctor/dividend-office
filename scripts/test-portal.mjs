@@ -4,7 +4,7 @@ import {readFileSync,readdirSync} from 'node:fs';
 import app from '../dist/server/index.js';
 const db=new DatabaseSync(':memory:');for(const f of readdirSync('drizzle').filter(f=>f.endsWith('.sql')))db.exec(readFileSync('drizzle/'+f,'utf8'));
 function prepared(sql,args=[]){return {bind(...values){return prepared(sql,values)},async first(){return db.prepare(sql).get(...args)??null},async all(){return {results:db.prepare(sql).all(...args)}},async run(){return db.prepare(sql).run(...args)},sql,args};}
-const objects=new Map(),env={DB:{prepare:prepared,async batch(statements){db.exec('BEGIN');try{const out=statements.map(s=>db.prepare(s.sql).run(...s.args));db.exec('COMMIT');return out;}catch(e){db.exec('ROLLBACK');throw e;}}},BUCKET:{async put(key,value,opts){objects.set(key,{value,opts})},async get(key){const o=objects.get(key);return o?{body:o.value,httpMetadata:o.opts.httpMetadata}:null}}};
+const objects=new Map(),env={DB:{prepare:prepared,async batch(statements){db.exec('BEGIN');try{const out=statements.map(s=>({meta:db.prepare(s.sql).run(...s.args)}));db.exec('COMMIT');return out;}catch(e){db.exec('ROLLBACK');throw e;}}},BUCKET:{async put(key,value,opts){objects.set(key,{value,opts})},async get(key){const o=objects.get(key);return o?{body:o.value,httpMetadata:o.opts.httpMetadata}:null}}};
 const identities={owner:['native-owner','laurenproctor32@gmail.com'],a:['client-a','alice@example.com'],b:['client-b','bob@example.com'],pretend:['neon:unverified','laurenproctor32@gmail.com']};
 async function call(path,method='GET',body,who='owner',origin='https://office.test'){const i=identities[who],r=await app.fetch(new Request('https://office.test/api/portal'+path,{method,headers:{...(i?{'oai-authenticated-user-id':i[0],'oai-authenticated-user-email':i[1]}:{}),Origin:origin,'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})}),env);return {status:r.status,data:await r.json()};}
 assert.equal((await call('/me','GET',null,'anon')).status,401);
@@ -33,3 +33,27 @@ const pdf=new TextEncoder().encode('%PDF-1.4 test only');const upload=await app.
 const member=db.prepare('SELECT id FROM portal_members WHERE client_id=?').get(a);await call('/clients/'+a+'/remove-member','POST',{id:member.id});assert.equal((await call('/clients/'+a,'GET',null,'a')).status,403);assert.equal((await call('/accept','POST',{token},'a')).status,410);assert.equal(db.prepare('SELECT COUNT(*) AS n FROM portal_records').get().n,1);assert.equal(db.prepare('SELECT COUNT(*) AS n FROM portal_signatures').get().n,1);
 const revoked=(await call('/clients/'+b+'/invites','POST',{email:'bob@example.com'})).data;const rt=new URL(revoked.invitationUrl).searchParams.get('invite');const ri=db.prepare('SELECT id FROM portal_invites WHERE client_id=?').get(b);await call('/clients/'+b+'/revoke-invite','POST',{id:ri.id});assert.equal((await call('/accept','POST',{token:rt},'b')).status,410);
 console.log('Passed: owner-only creation/invites, unverified-owner rejection, CSRF, invitation email binding, tenant isolation, onboarding gates, immutable signatures, all-or-nothing validation, import deduplication, profile privacy, notifications, revoked invites, removed access and preserved records.');
+
+ // Integrated engagement regression tests. No payment provider calls.
+ env.STRIPE_SECRET_KEY='';
+ await call('/clients/'+a+'/setup','PATCH',{customerId:'',billingWaived:true,paperworkWaived:false});
+ const base='/clients/'+a, draft={name:'Integrated test',body:'Exact reviewed terms',start:'2020-01-01',signerEmail:'alice@example.com',setupCents:10000,projectCents:0,monthlyCents:50000};
+ assert.equal((await call(base+'/engagements','POST',draft,'a')).status,403);
+ const created=await call(base+'/engagements','POST',draft);assert.equal(created.status,201);
+ const eid=created.data.id;
+ assert.equal((await call(base+'/engagements','GET',null,'a')).data.engagements.length,0);
+ assert.equal((await call(base+'/engagements','GET',null,'b')).status,403);
+ const review=(await call(base+'/engagements')).data.engagements.find(e=>e.id===eid);
+ assert.equal((await call(base+'/engagements/'+eid+'/issue','POST',{signerName:'Owner',consent:true,bodyHash:'stale'})).status,409);
+ const issued=await call(base+'/engagements/'+eid+'/issue','POST',{signerName:'Owner',consent:true,bodyHash:review.draft_hash});
+ assert.equal(issued.status,200);
+ const sign={documentId:issued.data.documentId,bodyHash:review.draft_hash,signerName:'Alice',consent:true};
+ assert.equal((await call(base+'/sign','POST',sign,'owner')).status,403);
+ assert.equal((await call(base+'/sign','POST',sign,'b')).status,403);
+ assert.equal((await call(base+'/sign','POST',sign,'a')).status,200);
+ assert.equal((await call(base+'/sign','POST',sign,'a')).status,403);
+ assert.equal((await call(base+'/engagements/'+eid+'/transition','POST',{state:'active',ready:true})).status,409);
+ assert.equal((await call(base+'/engagements/'+eid+'/transition','POST',{state:'onboarding'})).status,200);
+ assert.equal((await call(base+'/engagements/'+eid+'/transition','POST',{state:'active',ready:false})).status,400);
+ assert.equal((await call(base+'/engagements/'+eid+'/transition','POST',{state:'active',ready:true})).status,200);
+ console.log('Integrated engagement regression checks passed');
