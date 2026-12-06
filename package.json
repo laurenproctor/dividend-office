@@ -11,7 +11,8 @@
     "test:salesforce": "node scripts/test-salesforce.mjs",
     "test:shopify": "node scripts/test-shopify.mjs",
     "test:woocommerce": "node scripts/test-woocommerce.mjs",
-    "test:customer-table": "node scripts/test-customer-table.mjs"
+    "test:customer-table": "node scripts/test-customer-table.mjs",
+    "test:intelligence": "node scripts/test-intelligence.mjs"
   },
   "devDependencies": {
     "drizzle-kit": "0.31.10",
