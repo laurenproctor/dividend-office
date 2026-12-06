@@ -120,3 +120,12 @@ Client execution and lifecycle transitions now rotate the existing revision toke
 `scripts/build-agreement-preview.mjs` creates a self-contained sample at `.preview/dividend-office-agreement-preview.html` from the actual portal UI and agreement bundle. Its APIs are in-memory mocks, with a restrictive network policy and labelled sample data. Fill sample terms, preview 29 sections, save a draft, edit it and request internal review. Reload discards its state. It is not authentication, production persistence or a signing preview. `test-agreement-preview.mjs` verifies that path through DOM interactions. No visual/mobile acceptance is claimed.
 
 Both builds passed. The existing 19 offline checks passed after the concurrency repair; the new preview check also passed and is now included in the 20-script offline suite. No production deployment, migration, client communication or financial action occurred.
+
+
+## Guided agreement builder
+
+Paperwork now groups the full agreement into engagement details, service scope, deliverables/milestones, fees, processing and representatives. Seven service checkboxes mirror the supplied concept. Selection identifiers are validated and rendered on the server; selected service labels and explicit scope details appear in section 2. Older drafts without service selections still render and edit through the existing fields. The original 29-section contract file remains unchanged.
+
+Live first-month estimates sum setup, project, additional and monthly fees using integer cents. Retainer run rate is monthly fees times twelve. Both are explicitly estimates; neither changes the independently agreed initial total or invoice schedule. NET30 and the original capped, simple late-charge terms remain fixed. Invalid or duplicate service identifiers are rejected. Preview text uses plain text insertion and updates as valid fields change.
+
+Both builds and all 20 offline checks pass, including the prototype's $2,500/$5,000 example ($7,500 first month, $60,000 run rate), checkbox persistence, server-rendered selected scope, all 29 clauses and the existing draft/edit/review preview path. Tests exercise the DOM, not a rendered mobile browser. No production deployment, migration, client message or billing action occurred.

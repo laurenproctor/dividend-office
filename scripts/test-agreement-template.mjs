@@ -15,3 +15,11 @@ for(const path of ['public/portal.js','public/agreement-builder.js'])assert.equa
 assert.ok(readFileSync('public/portal.js','utf8').includes('preview.textContent=rendered.body'),'Preview must insert plain text');
 assert.ok(readFileSync('public/account/index.html','utf8').indexOf('/agreement-builder.js')<readFileSync('public/account/index.html','utf8').indexOf('/portal.js'));
 console.log('Passed: exact supplied template, all 29 sections, client fields, cent precision, dates, plain-text preview and browser script syntax.');
+
+const selected=renderOfficeAgreement({...fields,selectedServices:['segmentation','office']});
+assert.deepEqual(selected.terms.selectedServices,['segmentation','office']);
+assert.ok(selected.body.includes('- Customer segmentation\n- Client Office access'));
+assert.ok(!selected.body.includes('- Strategic advisory'));
+assert.equal((selected.body.match(/^### \d+\./gm)||[]).length,29);
+for(const selectedServices of [[],['invalid'],['office','office'],'office'])assert.throws(()=>renderOfficeAgreement({...fields,selectedServices}));
+console.log('Passed: selected service rendering, retained 29 clauses and invalid/duplicate service rejection.');

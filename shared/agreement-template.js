@@ -11,6 +11,8 @@ const officeMilestoneLabels=['Agreement execution date','Engagement commencement
 for(let i=0;i<6;i++)officeAgreementFields.find(f=>f.key==='milestone'+(i+1)).label=officeMilestoneLabels[i];
 export function renderOfficeAgreement(input){
  if(!input||typeof input!=='object'||Array.isArray(input))throw Error('Complete the agreement fields.');
+ const selected=input.selectedServices;
+ if(selected!==undefined&&(!Array.isArray(selected)||!selected.length||new Set(selected).size!==selected.length||selected.some(id=>!officeServiceOptions.some(s=>s.id===id))))throw Error('Choose at least one valid service.');
  const values={};for(const f of officeAgreementFields){const v=input[f.key];if(typeof v!=='string'||!v.trim()||v.length>4000)throw Error('Complete '+f.label+'.');values[f.key]=v.trim();}
  for(const k of ['issueDate','startDate',...Array.from({length:6},(_,i)=>'milestone'+(i+1))]){if(!/^\d{4}-\d{2}-\d{2}$/.test(values[k])||new Date(values[k]).toISOString().slice(0,10)!==values[k])throw Error('Use a valid calendar date for '+k+'.');}
  const cents={};for(const k of ['setupFee','projectFee','monthlyFee','additionalFee','initialTotal']){if(!/^\d{1,8}(?:\.\d{1,2})?$/.test(values[k]))throw Error('Enter a USD amount for '+k+'.');const [whole,decimal='']=values[k].split('.');cents[k]=Number(whole)*100+Number(decimal.padEnd(2,'0'));values[k]=(cents[k]/100).toFixed(2);}
@@ -18,5 +20,16 @@ export function renderOfficeAgreement(input){
  body=body.replace('### 22. Security incidents','Authorized subprocessors for this engagement:\n\n'+values.authorizedSubprocessors+'\n\n### 22. Security incidents');
  body=body.replace('Authorized representative: ______________________','Authorized representative: '+values.ownerRepresentative).replace('Title: ______________________','Title: '+values.ownerTitle);
  body=body.replace('Legal entity: ______________________','Legal entity: '+values.clientLegalName).replace('Authorized representative: ______________________','Authorized representative: '+values.clientRepresentative).replace('Title: ______________________','Title: '+values.clientTitle);
+ if(selected){const scope=selected.map(id=>officeServiceOptions.find(s=>s.id===id).label);body=body.replace('- '+values.service1+'\n- '+values.service2+'\n- '+values.service3+'\n- '+values.service4,scope.map(label=>'- '+label).join('\n')+'\n\nEngagement-specific scope details:\n\n'+[values.service1,values.service2,values.service3,values.service4].join('\n'));values.selectedServices=[...selected];}
  return {body,terms:values,setupCents:cents.setupFee,projectCents:cents.projectFee,monthlyCents:cents.monthlyFee};
 }
+
+export const officeServiceOptions=[
+ {id:'ingestion',label:'Data ingestion and validation'},
+ {id:'segmentation',label:'Customer segmentation'},
+ {id:'intelligence',label:'Commercial intelligence'},
+ {id:'reporting',label:'Recurring reporting'},
+ {id:'office',label:'Client Office access'},
+ {id:'advisory',label:'Strategic advisory'},
+ {id:'custom',label:'Custom analysis'}
+];

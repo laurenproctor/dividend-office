@@ -14,7 +14,14 @@ async function setup(owner){const dom=new JSDOM(readFileSync('public/account/ind
 const {w,writes,dom}=await setup(true),form=w.document.getElementById('full-agreement');assert.ok(form,w.document.getElementById('portal-status').textContent);
 form.elements.signerEmail.value='signer@example.com';
 for(const f of officeAgreementFields){const input=form.elements[f.key];assert.ok(w.document.querySelector('label[for="'+input.id+'"]'));input.value=f.key.endsWith('Date')||f.key.startsWith('milestone')?'2026-12-05':f.key.endsWith('Fee')||f.key==='initialTotal'?'100.00':'Synthetic <script> content';}
+form.querySelector('[value="segmentation"]').checked=true;
+form.querySelector('[value="intelligence"]').checked=true;
+form.querySelector('[value="office"]').checked=true;
+form.elements.setupFee.value='2500';form.elements.monthlyFee.value='5000';form.elements.projectFee.value='0';form.elements.additionalFee.value='0';
+form.dispatchEvent(new w.Event('input',{bubbles:true}));
+assert.equal(w.document.getElementById('agreement-first-month').textContent,'$7,500.00');
+assert.equal(w.document.getElementById('agreement-run-rate').textContent,'$60,000.00');
 w.document.getElementById('agreement-preview').click();const preview=w.document.getElementById('agreement-preview-text');assert.equal(preview.hidden,false);assert.equal(preview.querySelector('script'),null);assert.equal((preview.textContent.match(/^### \d+\./gm)||[]).length,29);
-form.dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));for(let i=0;i<30&&!writes.length;i++)await new Promise(r=>setImmediate(r));assert.equal(writes.length,1);assert.ok(!w.document.querySelector('[data-issue]'));
+form.dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));for(let i=0;i<30&&!writes.length;i++)await new Promise(r=>setImmediate(r));assert.equal(writes.length,1);assert.deepEqual(writes[0].terms.selectedServices,['segmentation','intelligence','office']);const generated=renderOfficeAgreement(writes[0].terms).body;assert.ok(generated.includes('- Customer segmentation'));assert.ok(!generated.includes('- Data ingestion and validation'));assert.ok(!w.document.querySelector('[data-issue]'));
 dom.window.close();const client=await setup(false);assert.equal(client.w.document.getElementById('full-agreement'),null);client.dom.window.close();
 console.log('Passed: owner builder renders, fields labelled, 29-section preview escapes markup, draft submits, client cannot see builder. DOM tests, not visual/mobile acceptance.');
