@@ -1,2 +1,10 @@
 
 node_modules/
+.cloudflare-build/
+.dev.vars
+.env
+cloudflare/direct.jsonc
+.migration/
+
+# Deployment output is rebuilt from public/ and worker/.
+dist/

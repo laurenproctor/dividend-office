@@ -64,6 +64,55 @@
       "when": 1796453327890,
       "tag": "0008_absent_luke_cage",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1796490862584,
+      "tag": "0009_low_cardiac",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1796493740505,
+      "tag": "0010_colorful_aaron_stack",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1796495078722,
+      "tag": "0011_legal_sinister_six",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1796498044552,
+      "tag": "0012_next_hellcat",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1796498825240,
+      "tag": "0013_pretty_genesis",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "6",
+      "when": 1796501244284,
+      "tag": "0014_calm_exiles",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "6",
+      "when": 1796503712078,
+      "tag": "0015_confused_wildside",
+      "breakpoints": true
     }
   ]
 }

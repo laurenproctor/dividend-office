@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync,readdirSync} from 'node:fs';
+import {randomBytes} from 'node:crypto';
+import app from '../dist/server/index.js';
+const db=new DatabaseSync(':memory:');for(const f of readdirSync('drizzle').filter(f=>f.endsWith('.sql')).sort())db.exec(readFileSync('drizzle/'+f,'utf8'));
+function prepared(sql,args=[]){return {bind(...values){return prepared(sql,values)},async first(){return db.prepare(sql).get(...args)??null},async all(){return {results:db.prepare(sql).all(...args)}},async run(){return db.prepare(sql).run(...args)},sql,args};}
+const env={DB:{prepare:prepared,async batch(statements){db.exec('BEGIN');try{const out=statements.map(s=>db.prepare(s.sql).run(...s.args));db.exec('COMMIT');return out;}catch(e){db.exec('ROLLBACK');throw e;}}},CONNECTION_ENCRYPTION_KEY:randomBytes(32).toString('base64url')};
+const identities={owner:['native-owner','laurenproctor32@gmail.com'],mary:['client-mary','mary@horizon.example'],other:['client-other','other@example.com']};
+async function call(path,method='GET',body,who='owner',origin='https://office.test'){const i=identities[who],r=await app.fetch(new Request('https://office.test/api/portal'+path,{method,headers:{...(i?{'oai-authenticated-user-id':i[0],'oai-authenticated-user-email':i[1]}:{}),Origin:origin,'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})}),env);return {status:r.status,data:await r.json()};}
+const horizon=(await call('/clients','POST',{name:'Horizon'})).data.id,other=(await call('/clients','POST',{name:'Other client'})).data.id;
+await call('/clients/'+horizon+'/setup','PATCH',{billingWaived:true,paperworkWaived:true});await call('/clients/'+other+'/setup','PATCH',{billingWaived:true,paperworkWaived:true});
+const invitation=(await call('/clients/'+horizon+'/invites','POST',{email:'mary@horizon.example'})).data;await call('/accept','POST',{token:new URL(invitation.invitationUrl).searchParams.get('invite')},'mary');
+const consumerKey='ck_1234567890abcdef1234567890abcdef12345678',consumerSecret='cs_1234567890abcdef1234567890abcdef12345678',originalFetch=globalThis.fetch;let keysValid=true,calls=0,lastRequest;
+globalThis.fetch=async(url,opts)=>{calls++;lastRequest={url:String(url),opts};assert.equal(String(url),'https://shop.horizoncommerce.com/wp-json/wc/v3/system_status');assert.equal(opts.redirect,'error');assert.equal(opts.headers.Authorization,'Basic '+btoa(consumerKey+':'+consumerSecret));if(!keysValid)return Response.json({code:'woocommerce_rest_cannot_view',message:'Unauthorized'},{status:401});return Response.json({environment:{home_url:'https://shop.horizoncommerce.com',site_url:'https://shop.horizoncommerce.com',wc_version:'10.4.2',wp_version:'6.9'}});};
+const path='/clients/'+horizon+'/woocommerce/',credentials={storeUrl:'https://shop.horizoncommerce.com',consumerKey,consumerSecret};
+assert.equal((await call('/clients/'+other+'/woocommerce/verify','POST',credentials,'mary')).status,403);assert.equal(calls,0);
+assert.equal((await call(path+'verify','POST',{...credentials,storeUrl:'http://localhost:8080'},'mary')).status,502);assert.equal(calls,0);
+assert.equal((await call(path+'verify','POST',credentials,'mary','https://evil.example')).status,403);assert.equal(calls,0);
+const verified=await call(path+'verify','POST',credentials,'mary');assert.equal(verified.status,200);assert.equal(verified.data.storeUrl,'https://shop.horizoncommerce.com');assert.equal(verified.data.wcVersion,'10.4.2');assert.ok(!JSON.stringify(verified.data).includes(consumerKey));assert.ok(!JSON.stringify(verified.data).includes(consumerSecret));assert.equal(lastRequest.opts.headers.Authorization.startsWith('Basic '),true);
+let pending=db.prepare('SELECT * FROM woocommerce_pending WHERE id=?').get(verified.data.verificationId);assert.ok(pending.secret.startsWith('v1.'));assert.ok(!pending.secret.includes(consumerKey));assert.ok(!pending.secret.includes(consumerSecret));
+assert.equal((await call(path+'connect','POST',{verificationId:pending.id,storeUrl:'https://wrong.example',confirm:true},'mary')).status,400);
+const connected=await call(path+'connect','POST',{verificationId:pending.id,storeUrl:'https://shop.horizoncommerce.com',confirm:true},'mary');assert.equal(connected.status,201);assert.equal(connected.data.connection.status,'connected');assert.ok(!JSON.stringify(connected.data).includes('secret'));
+assert.equal((await call(path+'connect','POST',{verificationId:pending.id,storeUrl:'https://shop.horizoncommerce.com',confirm:true},'mary')).status,410);
+assert.equal((await call(path+'test','POST',{},'mary')).status,200);
+let detail=(await call('/clients/'+horizon,'GET',null,'mary')).data;assert.equal(detail.woocommerce.store_url,'https://shop.horizoncommerce.com');assert.equal(detail.connections.find(c=>c.provider==='WooCommerce').status,'connected');assert.ok(!JSON.stringify(detail).includes(consumerKey));assert.ok(!JSON.stringify(detail).includes(consumerSecret));assert.ok(!JSON.stringify(detail).includes('v1.'));
+assert.equal((await call('/clients/'+other+'/woocommerce/verify','POST',credentials)).status,409);
+keysValid=false;assert.equal((await call(path+'test','POST',{},'mary')).status,401);assert.equal((await call(path+'status','GET',null,'mary')).data.connection.status,'needs_reconnect');keysValid=true;
+const expire=(await call(path+'verify','POST',credentials,'mary')).data;db.prepare('UPDATE woocommerce_pending SET expires_at=? WHERE id=?').run('2000-01-01T00:00:00Z',expire.verificationId);assert.equal((await call(path+'connect','POST',{verificationId:expire.verificationId,storeUrl:'https://shop.horizoncommerce.com',confirm:true},'mary')).status,410);
+assert.equal((await call(path+'disconnect','POST',{},'other')).status,403);assert.equal((await call(path+'disconnect','POST',{},'mary')).data.disconnected,true);assert.equal(db.prepare('SELECT COUNT(*) AS n FROM woocommerce_credentials').get().n,0);assert.equal(db.prepare('SELECT COUNT(*) AS n FROM woocommerce_pending').get().n,0);
+globalThis.fetch=originalFetch;
+console.log('Passed: WooCommerce tenant isolation, CSRF, public HTTPS URL checks, encrypted key storage, store verification, confirmation, replay and expiry protection, duplicate store guard, test, reconnect, disconnect and secret redaction. Provider calls mocked; no live WooCommerce store connected.');

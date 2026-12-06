@@ -1,0 +1,114 @@
+/* Shared application controls. Marketing pages keep their own presentation. */
+.portal-page {
+ --dashboard-space: 24px;
+ --dashboard-border: color-mix(in srgb,var(--fg) 38%,var(--bg));
+ --dashboard-radius: 4px;
+ font-size: 16px;
+}
+.portal-page .site-header {display:flex;align-items:center;gap:24px;padding:18px 4%;min-height:80px;height:auto;border-bottom:1px solid var(--line)}
+.dashboard-workspace {font-size:14px;color:var(--muted);border-left:1px solid var(--line);padding-left:24px}
+.portal-page #site-nav {display:flex;position:static;margin-left:auto;align-items:center;gap:18px;font-size:14px;padding:0;background:none;border:0;box-shadow:none}
+.portal-page #site-nav a,.portal-page #site-nav button {display:inline-flex!important;align-items:center;gap:8px;padding:10px 4px;min-height:44px;font-size:14px;white-space:nowrap}
+.portal-page #site-nav #dashboard-profile {padding:10px 14px;border:1px solid var(--dashboard-border);border-radius:var(--dashboard-radius)}
+#dashboard-notification-count {font-variant-numeric:tabular-nums;min-width:20px;text-align:center}
+.portal-page .theme-lamp {position:static;display:block;flex:0 0 30px;width:30px;height:44px;left:auto;right:auto;bottom:auto;margin:0;padding:0;transform:none}
+.portal-page #site-nav .theme-lamp {padding:0;min-width:30px}
+.portal-page main {padding-top:16px}
+.portal-layout {gap:32px;grid-template-columns:205px minmax(0,1fr);margin-top:24px}
+.portal-sidebar {padding-right:20px}
+.dashboard-nav-group {display:block;font:600 13px/1.5 Helvetica,Arial,sans-serif;color:var(--muted);padding:18px 0 8px}
+.portal-sidebar nav {margin-top:6px}
+.portal-sidebar nav a {font-size:14px;min-height:44px}
+.portal-sidebar a[data-tab=settings] {margin-top:8px}
+.dashboard-sidebar-hidden .portal-sidebar {display:none!important}
+.dashboard-sidebar-hidden .portal-layout {grid-template-columns:minmax(0,1fr)}
+.portal-page .account-page-heading h2,.portal-page h2 {font-size:clamp(28px,2.7vw,38px);line-height:1.2}
+.account-page-heading {margin-bottom:24px}
+.account-page-heading p {max-width:760px}
+.portal-page label,.portal-sidebar label {font:500 14px/1.4 Helvetica,Arial,sans-serif;margin-bottom:8px}
+.portal-page input:not([type=checkbox]),.portal-page select,.portal-page textarea {
+ background:var(--bg);color:var(--fg);border:1px solid var(--dashboard-border);border-radius:var(--dashboard-radius);
+ padding:11px 12px;font:16px/1.4 Helvetica,Arial,sans-serif;min-height:46px;margin-bottom:20px;max-width:100%;
+}
+.portal-page select {padding-right:32px}
+.portal-page option {background:var(--bg);color:var(--fg)}
+.portal-page input::placeholder,.portal-page textarea::placeholder {color:var(--muted);opacity:1}
+.portal-page input:hover,.portal-page select:hover,.portal-page textarea:hover {border-color:var(--fg)}
+.portal-page input:focus-visible,.portal-page select:focus-visible,.portal-page textarea:focus-visible,.portal-page summary:focus-visible {outline:2px solid var(--accent-ink,#BDB76B);outline-offset:3px}
+.portal-page .portal-button {border-radius:var(--dashboard-radius);font-size:14px;line-height:1.4;min-height:44px;padding:11px 16px}
+.portal-page .portal-button.secondary {border-color:var(--dashboard-border)}
+.portal-page .portal-button:not(:disabled):hover {filter:brightness(.9)}
+.portal-page .portal-button:disabled {opacity:1;color:var(--muted);background:var(--surface);border-color:var(--line);cursor:not-allowed}
+.portal-page .portal-note {font-size:14px;line-height:1.6}
+.portal-page .account-state,.portal-page .connection-state,.portal-page .connection-entry-state,.portal-page .source-health,.portal-page .portal-status {font:14px/1.5 Helvetica,Arial,sans-serif;letter-spacing:0;text-transform:none}
+.portal-page .account-state {padding:4px 8px;background:var(--surface);border:1px solid var(--line);border-radius:3px}
+.portal-page .portal-paper input:not([type=checkbox]) {background:#fff;color:#0E0E0D;border-color:#777}
+.portal-page table {font:14px/1.5 Helvetica,Arial,sans-serif}
+.portal-page th {font-weight:600;white-space:nowrap;background:var(--surface)}
+.portal-page td,.portal-page th {padding:14px 12px}
+.portal-page tbody tr:hover {background:var(--surface)}
+.portal-table-wrap {border:1px solid var(--line);border-radius:var(--dashboard-radius)}
+.portal-page .explorer-layout {display:flex;flex-direction:column;gap:24px}
+.explorer-main {width:100%;min-width:0}
+.explorer-filter-panel {margin-bottom:24px;padding:20px;border:1px solid var(--line);border-radius:var(--dashboard-radius);background:var(--surface)}
+.explorer-filter {grid-template-columns:minmax(240px,2fr) repeat(3,minmax(155px,1fr));gap:16px;align-items:start}
+.explorer-filter>div {min-width:0}
+.explorer-filter label {font-size:14px}
+.explorer-filter input,.explorer-filter select {font-size:16px!important;margin-bottom:0!important}
+.explorer-search {grid-column:auto}
+.explorer-advanced {grid-column:1/-1;border-top:1px solid var(--line);border-bottom:0}
+.portal-page .explorer-advanced>summary {font:500 14px/1.5 Helvetica,Arial,sans-serif;padding:12px 0;min-height:44px;justify-content:flex-start;gap:10px}
+.explorer-advanced>summary::after,.explorer-tool>summary::after {content:'+';font-size:18px;margin-left:auto}
+.explorer-advanced[open]>summary::after,.explorer-tool[open]>summary::after {content:'−'}
+.explorer-advanced-grid {display:grid;grid-template-columns:repeat(4,minmax(140px,1fr));gap:16px;padding-bottom:16px}
+.explorer-filter .portal-note {font-size:13px;margin:6px 0 0;padding:0}
+.explorer-filter-actions {gap:16px}
+.explorer-applied {font-size:14px;margin:16px 0 0;color:var(--muted);max-width:none!important;overflow-wrap:anywhere}
+.explorer-results-heading {align-items:center}
+.explorer-results-heading .portal-note {font-size:14px}
+.explorer-currency-note {font:14px/1.5 Helvetica,Arial,sans-serif;white-space:nowrap}
+.explorer-results table {min-width:790px}
+.explorer-results td {vertical-align:top}
+.explorer-results td span {font-size:13px;overflow-wrap:anywhere}
+.explorer-results td:nth-child(3),.explorer-results td:nth-child(4),.explorer-results th:nth-child(3),.explorer-results th:nth-child(4) {text-align:right;font-variant-numeric:tabular-nums}
+.explorer-empty {padding:36px 24px;border:1px dashed var(--dashboard-border);border-radius:var(--dashboard-radius)}
+.portal-page .explorer-empty h3 {font:22px/1.4 Georgia,serif}
+.explorer-empty p {margin:8px 0 20px;color:var(--muted)}
+.explorer-health {margin-top:28px}
+.portal-page .explorer-sidebar {display:block;width:100%;border:0;padding:0}
+.explorer-tool {border:1px solid var(--line);border-radius:var(--dashboard-radius);margin-bottom:12px}
+.portal-page .explorer-tool>summary {font:500 16px/1.5 Helvetica,Arial,sans-serif;padding:16px 20px;min-height:56px}
+.portal-page .explorer-tool>section {margin:0;padding:0 20px 24px;border:0}
+.explorer-tool section>h3 {display:none}
+.explorer-tool section>p {padding:0}
+.explorer-tool .portal-form {max-width:560px}
+.explorer-tool .portal-form .portal-button {width:auto;font-size:14px}
+.explorer-saved-row {max-width:760px;min-height:48px}
+.explorer-remove {font-size:14px;min-height:44px;padding:8px}
+.explorer-review-row span {font-size:13px}
+@media(max-width:1400px) {
+ .explorer-filter {grid-template-columns:repeat(2,minmax(0,1fr))}
+ .explorer-advanced-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:900px) {
+ .portal-layout {grid-template-columns:minmax(0,1fr)}
+ .portal-page .site-header {flex-wrap:wrap;gap:12px}
+ .dashboard-workspace {margin-left:auto}
+ .portal-page #site-nav {width:100%;margin:0;justify-content:space-between;gap:8px;flex-direction:row}
+ .portal-sidebar nav {flex-wrap:wrap;overflow:visible;gap:4px}
+ .dashboard-nav-group {width:100%;padding-top:10px}
+ .portal-sidebar nav a {padding:10px;margin:0}
+ .portal-sidebar select {max-width:100%}
+}
+@media(max-width:600px) {
+ .portal-page .site-header {padding:14px 4%}
+ .dashboard-workspace {font-size:13px;padding-left:12px}
+ .portal-page #site-nav a,.portal-page #site-nav button {font-size:13px}
+ .portal-page #site-nav #dashboard-profile {padding:10px 8px;max-width:120px;white-space:normal}
+ .explorer-filter,.explorer-advanced-grid {grid-template-columns:minmax(0,1fr)}
+ .explorer-search,.explorer-filter-actions {grid-column:1/-1}
+ .explorer-filter-panel {padding:16px}
+ .explorer-results-heading {align-items:flex-start}
+ .explorer-empty {padding:24px 16px}
+ .explorer-health .account-section-heading .portal-note {white-space:normal}
+}

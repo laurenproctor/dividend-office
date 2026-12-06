@@ -5,7 +5,12 @@
   "scripts": {
     "build": "python3 scripts/build-worker.py",
     "validate": "node scripts/validate-artifact.mjs",
-    "db:generate": "drizzle-kit generate"
+    "db:generate": "drizzle-kit generate",
+    "test:google-analytics": "node scripts/test-google-analytics.mjs",
+    "test:hubspot": "node scripts/test-hubspot.mjs",
+    "test:salesforce": "node scripts/test-salesforce.mjs",
+    "test:shopify": "node scripts/test-shopify.mjs",
+    "test:woocommerce": "node scripts/test-woocommerce.mjs"
   },
   "devDependencies": {
     "drizzle-kit": "0.31.10",
