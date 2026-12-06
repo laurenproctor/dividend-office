@@ -1,0 +1,4 @@
+id,customer_id,ordered_at,total,currency
+sample-o1,sample-c1,2026-10-10,125.50,USD
+sample-o2,sample-c1,2026-11-10,74.50,USD
+sample-o3,sample-c2,2026-11-12,40.00,USD

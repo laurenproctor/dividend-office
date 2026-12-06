@@ -17,7 +17,7 @@ Passed build-worker.py and validate-artifact.mjs; test-accounts, test-review-req
 
 The email-auth test calls the real Neon service and was intentionally not run. The local adapter does not prove remote D1 concurrency or gateway session behavior. Those require isolated integration tests before cutover. No new UI was built at this checkpoint, so there are no new interface screenshots or mobile/accessibility acceptance results.
 
-## Migration and architecture blockers
+## Original migration and architecture findings (resolved below)
 
 0007_loving_morlocks.sql exists and applies locally. The branch is eleven commits ahead of GitHub main, whose last migration is 0008. However, the newer Sites source uses 0009 through 0015 for connector and data features. This branch instead assigns 0009 and 0010 to commercial tables. Never apply this migration directory to the current Sites database. Never infer migration equivalence from a numeric prefix. Reconcile the source baselines and inspect the destination migration ledger read-only before designing separately approved additive migrations. Preserve historical SQL and deployed data.
 
@@ -55,3 +55,39 @@ There is deliberately no production deployment command at this checkpoint. Neith
 Rollback: this checkpoint has no production changes to roll back. Revert its feature-branch commit through a new Git commit if necessary. Do not reset shared history, delete commercial records, or apply down migrations. Once a later version has stored signed agreements or financial records, use forward corrections and restore procedures that preserve those records.
 
 Generated dist output is validated locally but removed from Git to avoid shipping stale embedded assets. Run the build before validation or packaging.
+
+
+## Baseline reconciliation completed
+
+The feature source now incorporates Sites source commit 2484a3af548981b81d87f55362960ab7d3f9dd9c, with commercial changes merged into its newer portal. Existing connectors, data exploration, synthetic demo, import review, member invitations and notification-folder behavior are preserved. No Site or database was changed.
+
+The unreleased commercial migrations were renamed from 0009/0010 to 0016/0017. Canonical deployed migrations 0000 through 0015 were copied byte-for-byte, with their original snapshots and journal entries. New snapshots follow that baseline. scripts/deployed-migration-hashes.json records its SQL hashes; test-commercial-upgrade verifies those hashes and a populated local upgrade. If any database has received the old experimental commercial migrations, stop and reconcile its ledger separately. Do not replay the new sequence there.
+
+The standalone Cloudflare build is now included and validated: .cloudflare-build/worker.js is 153,270 bytes, with public assets outside the Worker. This removes the earlier embedded-assets artifact obstacle. No claim is made about deployed behavior or remote D1 integration.
+
+All 17 offline checks pass with npm run test:offline after npm run build and npm run build:cloudflare. Drizzle reports no schema changes. The suite preserves the current portal regression checks while adding commercial ones. No live Neon test, client send, payment or paid resource was used.
+
+Searches of saved files for the Dividend Office contract and Client Services Agreement did not locate the full 29-section text. The supplied requirements file is not that contract. Legal approval and commercial writes remain off. The remaining lifecycle, versioning, execution, ledger and department work above remains pending; this reconciliation does not claim the full operating system is complete.
+
+### Deployment preparation after validation and explicit approval
+
+Local preparation only:
+
+```
+npm ci --ignore-scripts
+npm run build
+npm run build:cloudflare
+npm run test:offline
+npx --no-install drizzle-kit generate
+cp cloudflare/direct.example.jsonc cloudflare/direct.jsonc
+```
+
+Review that private config with the existing account, Worker, database and bucket identifiers. Verify the actual destination migration ledger and backup before any remote migration. Do not run the following commands until that review and separate production approval:
+
+```
+npm exec --yes --package wrangler@4.92.0 -- wrangler d1 migrations list dividend-office --remote --config cloudflare/direct.jsonc
+npm exec --yes --package wrangler@4.92.0 -- wrangler d1 migrations apply dividend-office --remote --config cloudflare/direct.jsonc
+npm exec --yes --package wrangler@4.92.0 -- wrangler deploy --config cloudflare/direct.jsonc
+```
+
+Keep both commercial flags unset. Preserve original data and secrets, verify auth, tenant isolation and notification readiness before switching the existing gateway. An approved code rollback restores the previous Worker version; it does not undo additive migrations or delete new business records.

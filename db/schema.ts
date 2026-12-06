@@ -1,5 +1,31 @@
 import {sql} from 'drizzle-orm';
-import { sqliteTable, text, uniqueIndex, integer, index, check } from 'drizzle-orm/sqlite-core';
+import { index, sqliteTable, text, uniqueIndex, integer, check } from 'drizzle-orm/sqlite-core';
+
+export const klaviyo_credentials = sqliteTable('klaviyo_credentials', {
+ client_id: text('client_id').primaryKey(),
+ account_id: text('account_id').notNull(),
+ account_name: text('account_name').notNull(),
+ time_zone: text('time_zone').notNull(),
+ currency: text('currency').notNull(),
+ test_account: text('test_account').notNull(),
+ secret: text('secret').notNull(),
+ verified_at: text('verified_at').notNull(),
+ status: text('status').notNull(),
+}, table => [uniqueIndex('klaviyo_account_tenant_unique').on(table.account_id)]);
+
+export const klaviyo_pending = sqliteTable('klaviyo_pending', {
+ id: text('id').primaryKey(),
+ client_id: text('client_id').notNull(),
+ user_id: text('user_id').notNull(),
+ account_id: text('account_id').notNull(),
+ account_name: text('account_name').notNull(),
+ time_zone: text('time_zone').notNull(),
+ currency: text('currency').notNull(),
+ test_account: text('test_account').notNull(),
+ secret: text('secret').notNull(),
+ verified_at: text('verified_at').notNull(),
+ expires_at: text('expires_at').notNull(),
+});
 export const accounts = sqliteTable('accounts', {
  userId: text('user_id').primaryKey(),
  workEmail: text('work_email').notNull(),
@@ -113,7 +139,32 @@ export const portal_records = sqliteTable('portal_records', {
  payload: text('payload').notNull().default(''),
  import_id: text('import_id').notNull().default(''),
  updated_at: text('updated_at').notNull().default(''),
-});
+}, table => [
+ index('portal_records_client_type_source_idx').on(table.client_id, table.record_type, table.source),
+ index('portal_records_client_updated_idx').on(table.client_id, table.updated_at),
+]);
+
+export const portal_segments = sqliteTable('portal_segments', {
+ id: text('id').primaryKey(),
+ client_id: text('client_id').notNull().default(''),
+ name: text('name').notNull().default(''),
+ definition: text('definition').notNull().default('{}'),
+ created_by: text('created_by').notNull().default(''),
+ created_at: text('created_at').notNull().default(''),
+ updated_at: text('updated_at').notNull().default(''),
+}, table => [index('portal_segments_client_updated_idx').on(table.client_id, table.updated_at)]);
+
+export const portal_audience_snapshots = sqliteTable('portal_audience_snapshots', {
+ id: text('id').primaryKey(),
+ client_id: text('client_id').notNull().default(''),
+ segment_id: text('segment_id').notNull().default(''),
+ name: text('name').notNull().default(''),
+ definition: text('definition').notNull().default('{}'),
+ audience: text('audience').notNull().default('[]'),
+ row_count: text('row_count').notNull().default('0'),
+ created_by: text('created_by').notNull().default(''),
+ created_at: text('created_at').notNull().default(''),
+}, table => [index('portal_audience_snapshots_client_created_idx').on(table.client_id, table.created_at)]);
 
 export const portal_notifications = sqliteTable('portal_notifications', {
  id: text('id').primaryKey(),
@@ -141,6 +192,16 @@ export const acton_credentials=sqliteTable('acton_credentials',{client_id:text('
 export const acton_pending=sqliteTable('acton_pending',{id:text('id').primaryKey(),client_id:text('client_id').notNull(),user_id:text('user_id').notNull(),region:text('region').notNull(),account_id:text('account_id').notNull(),account_name:text('account_name').notNull(),user_email:text('user_email').notNull(),secret:text('secret').notNull(),expires_at:text('expires_at').notNull(),consumed_at:text('consumed_at').notNull()});
 export const prelude_credentials=sqliteTable('prelude_credentials',{client_id:text('client_id').primaryKey(),cluster_url:text('cluster_url').notNull(),database_name:text('database_name').notNull(),username:text('username').notNull(),secret:text('secret').notNull(),verified_at:text('verified_at').notNull(),status:text('status').notNull()},table=>[uniqueIndex('prelude_database_tenant_unique').on(table.cluster_url,table.database_name)]);
 export const prelude_pending=sqliteTable('prelude_pending',{id:text('id').primaryKey(),client_id:text('client_id').notNull(),user_id:text('user_id').notNull(),cluster_url:text('cluster_url').notNull(),database_name:text('database_name').notNull(),username:text('username').notNull(),secret:text('secret').notNull(),expires_at:text('expires_at').notNull(),consumed_at:text('consumed_at').notNull()});
+export const shopify_credentials=sqliteTable('shopify_credentials',{client_id:text('client_id').primaryKey(),shop_id:text('shop_id').notNull(),shop_domain:text('shop_domain').notNull(),shop_name:text('shop_name').notNull(),primary_domain:text('primary_domain').notNull(),scopes:text('scopes').notNull(),secret:text('secret').notNull(),verified_at:text('verified_at').notNull(),status:text('status').notNull()},table=>[uniqueIndex('shopify_store_tenant_unique').on(table.shop_id)]);
+export const shopify_pending=sqliteTable('shopify_pending',{id:text('id').primaryKey(),client_id:text('client_id').notNull(),user_id:text('user_id').notNull(),shop_id:text('shop_id').notNull(),shop_domain:text('shop_domain').notNull(),shop_name:text('shop_name').notNull(),primary_domain:text('primary_domain').notNull(),scopes:text('scopes').notNull(),secret:text('secret').notNull(),expires_at:text('expires_at').notNull(),consumed_at:text('consumed_at').notNull()});
+export const woocommerce_credentials=sqliteTable('woocommerce_credentials',{client_id:text('client_id').primaryKey(),store_url:text('store_url').notNull(),store_name:text('store_name').notNull(),wc_version:text('wc_version').notNull(),wp_version:text('wp_version').notNull(),secret:text('secret').notNull(),verified_at:text('verified_at').notNull(),status:text('status').notNull()},table=>[uniqueIndex('woocommerce_store_tenant_unique').on(table.store_url)]);
+export const woocommerce_pending=sqliteTable('woocommerce_pending',{id:text('id').primaryKey(),client_id:text('client_id').notNull(),user_id:text('user_id').notNull(),store_url:text('store_url').notNull(),store_name:text('store_name').notNull(),wc_version:text('wc_version').notNull(),wp_version:text('wp_version').notNull(),secret:text('secret').notNull(),expires_at:text('expires_at').notNull(),consumed_at:text('consumed_at').notNull()});
+export const hubspot_credentials=sqliteTable('hubspot_credentials',{client_id:text('client_id').primaryKey(),account_id:text('account_id').notNull(),account_name:text('account_name').notNull(),time_zone:text('time_zone').notNull(),currency:text('currency').notNull(),data_hosting_location:text('data_hosting_location').notNull(),auth_type:text('auth_type').notNull(),api_version:text('api_version').notNull(),secret:text('secret').notNull(),verified_at:text('verified_at').notNull(),status:text('status').notNull()},table=>[uniqueIndex('hubspot_account_tenant_unique').on(table.account_id)]);
+export const hubspot_pending=sqliteTable('hubspot_pending',{id:text('id').primaryKey(),client_id:text('client_id').notNull(),user_id:text('user_id').notNull(),account_id:text('account_id').notNull(),account_name:text('account_name').notNull(),time_zone:text('time_zone').notNull(),currency:text('currency').notNull(),data_hosting_location:text('data_hosting_location').notNull(),auth_type:text('auth_type').notNull(),api_version:text('api_version').notNull(),secret:text('secret').notNull(),expires_at:text('expires_at').notNull(),consumed_at:text('consumed_at').notNull()});
+export const google_analytics_credentials=sqliteTable('google_analytics_credentials',{client_id:text('client_id').primaryKey(),property_id:text('property_id').notNull(),property_name:text('property_name').notNull(),time_zone:text('time_zone').notNull(),currency_code:text('currency_code').notNull(),service_account_email:text('service_account_email').notNull(),secret:text('secret').notNull(),verified_at:text('verified_at').notNull(),status:text('status').notNull()},table=>[uniqueIndex('google_analytics_property_tenant_unique').on(table.property_id)]);
+export const google_analytics_pending=sqliteTable('google_analytics_pending',{id:text('id').primaryKey(),client_id:text('client_id').notNull(),user_id:text('user_id').notNull(),property_id:text('property_id').notNull(),property_name:text('property_name').notNull(),time_zone:text('time_zone').notNull(),currency_code:text('currency_code').notNull(),service_account_email:text('service_account_email').notNull(),secret:text('secret').notNull(),expires_at:text('expires_at').notNull(),consumed_at:text('consumed_at').notNull()});
+export const salesforce_credentials=sqliteTable('salesforce_credentials',{client_id:text('client_id').primaryKey(),org_id:text('org_id').notNull(),org_name:text('org_name').notNull(),org_type:text('org_type').notNull(),is_sandbox:text('is_sandbox').notNull(),login_url:text('login_url').notNull(),instance_url:text('instance_url').notNull(),secret:text('secret').notNull(),verified_at:text('verified_at').notNull(),status:text('status').notNull()},table=>[uniqueIndex('salesforce_org_tenant_unique').on(table.org_id)]);
+export const salesforce_pending=sqliteTable('salesforce_pending',{id:text('id').primaryKey(),client_id:text('client_id').notNull(),user_id:text('user_id').notNull(),org_id:text('org_id').notNull(),org_name:text('org_name').notNull(),org_type:text('org_type').notNull(),is_sandbox:text('is_sandbox').notNull(),login_url:text('login_url').notNull(),instance_url:text('instance_url').notNull(),secret:text('secret').notNull(),expires_at:text('expires_at').notNull(),consumed_at:text('consumed_at').notNull()});
 
 export const office_engagements=sqliteTable('office_engagements',{
  id: text('id').primaryKey().notNull(),
