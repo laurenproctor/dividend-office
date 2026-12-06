@@ -194,3 +194,31 @@ for(const changeBody of [false,true]){
  }finally{env.DB.batch=originalBatch;}
 }
 console.log('Passed: edits during issuance reject stale signatures without issuing documents or execution events. Local interleaving only.');
+// Timestamps are audit data, not transaction ownership. Freeze time to force collisions.
+async function competeAfterRead(sql,requests){
+ const originalPrepare=env.DB.prepare;let arrived=0,release;
+ const ready=new Promise(resolve=>{release=resolve;});
+ env.DB.prepare=function(query){
+  const wrap=statement=>({...statement,bind(...args){return wrap(statement.bind(...args));},async first(){const snapshot=await statement.first();if(query===sql){if(++arrived===2)release();await ready;}return snapshot;}});
+  return query===sql?wrap(originalPrepare(query)):originalPrepare(query);
+ };
+ try{return await Promise.all(requests.map(run=>run()));}finally{env.DB.prepare=originalPrepare;}
+}
+const RealDate=globalThis.Date;
+globalThis.Date=class extends RealDate{constructor(...args){super(...(args.length?args:['2026-12-06T06:00:00.000Z']));}static now(){return RealDate.parse('2026-12-06T06:00:00.000Z');}};
+try{
+ const raceDraft=await call(base+'/engagements','POST',{...draft,name:'Concurrent signing fixture'});
+ const raceId=raceDraft.data.id;
+ const raceReview=(await call(base+'/engagements')).data.engagements.find(e=>e.id===raceId);
+ const raceIssue=await call(base+'/engagements/'+raceId+'/issue','POST',{signerName:'Owner',consent:true,bodyHash:raceReview.draft_hash});
+ assert.equal(raceIssue.status,200);
+ const raceSign={documentId:raceIssue.data.documentId,bodyHash:raceReview.draft_hash,signerName:'Alice',consent:true};
+ const signatures=await competeAfterRead('SELECT * FROM office_engagements WHERE document_id=? AND client_id=?',[()=>call(base+'/sign','POST',raceSign,'a'),()=>call(base+'/sign','POST',raceSign,'a')]);
+ assert.deepEqual(signatures.map(r=>r.status).sort(),[200,409]);
+ assert.equal(db.prepare('SELECT COUNT(*) n FROM portal_signatures WHERE document_id=?').get(raceIssue.data.documentId).n,1);
+ assert.equal(db.prepare("SELECT COUNT(*) n FROM office_engagement_events WHERE engagement_id=? AND event='agreement.executed'").get(raceId).n,1);
+ const transitions=await competeAfterRead('SELECT * FROM office_engagements WHERE id=? AND client_id=?',[()=>call(base+'/engagements/'+raceId+'/transition','POST',{state:'onboarding'}),()=>call(base+'/engagements/'+raceId+'/transition','POST',{state:'onboarding'})]);
+ assert.deepEqual(transitions.map(r=>r.status).sort(),[200,409]);
+ assert.equal(db.prepare("SELECT COUNT(*) n FROM office_engagement_events WHERE engagement_id=? AND event='state.onboarding'").get(raceId).n,1);
+}finally{globalThis.Date=RealDate;}
+console.log('Passed: simultaneous signatures and lifecycle changes at identical timestamps record exactly one successful operation. Local adapter only.');

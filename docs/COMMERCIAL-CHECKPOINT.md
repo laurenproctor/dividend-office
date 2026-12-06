@@ -111,3 +111,12 @@ New agreement sending/signing remain gated. Durable template approval, full exec
 Issuing an agreement now compares both the draft revision token and the exact reviewed body inside the conditional transaction update. An edit or internal-review revision committed after the issuing request reads the draft returns 409, leaving the engagement unsigned and creating no document or issuance event. This prevents signing one version while issuing another. No schema change is needed.
 
 The portal regression injects concurrent changes immediately before the issuance transaction, covering both changed text and a changed revision with identical text. Both application builds and all 19 offline scripts passed again. The original contract remains unchanged. Remote D1 interleaving and visual/mobile acceptance remain unverified; this repair makes no production-readiness claim. No deployment, migration, client notification or financial action occurred.
+
+
+## Signature concurrency and isolated preview
+
+Client execution and lifecycle transitions now rotate the existing revision token and condition every dependent write on that unique operation token. Timestamps remain audit information. Deterministic local tests hold both requests at the same read and freeze time: competing signatures and transitions yield one success, one conflict and exactly one signature/event. This does not prove remote D1 integration.
+
+`scripts/build-agreement-preview.mjs` creates a self-contained sample at `.preview/dividend-office-agreement-preview.html` from the actual portal UI and agreement bundle. Its APIs are in-memory mocks, with a restrictive network policy and labelled sample data. Fill sample terms, preview 29 sections, save a draft, edit it and request internal review. Reload discards its state. It is not authentication, production persistence or a signing preview. `test-agreement-preview.mjs` verifies that path through DOM interactions. No visual/mobile acceptance is claimed.
+
+Both builds passed. The existing 19 offline checks passed after the concurrency repair; the new preview check also passed and is now included in the 20-script offline suite. No production deployment, migration, client communication or financial action occurred.
