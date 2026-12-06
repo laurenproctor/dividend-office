@@ -10,7 +10,8 @@
     "test:hubspot": "node scripts/test-hubspot.mjs",
     "test:salesforce": "node scripts/test-salesforce.mjs",
     "test:shopify": "node scripts/test-shopify.mjs",
-    "test:woocommerce": "node scripts/test-woocommerce.mjs"
+    "test:woocommerce": "node scripts/test-woocommerce.mjs",
+    "test:customer-table": "node scripts/test-customer-table.mjs"
   },
   "devDependencies": {
     "drizzle-kit": "0.31.10",
@@ -18,6 +19,7 @@
   },
   "dependencies": {
     "@neon/auth": "^0.8.2",
+    "@tanstack/table-core": "9.3.1",
     "esbuild": "^0.28.2",
     "jose": "^6.2.19"
   }

@@ -20,3 +20,9 @@ The Sites source repository and GitHub repository are separate mirrors. Synchron
 Customer explorer retains server-side filtering, pagination, saved segment definitions, and audience snapshot creation. Common filters remain visible, advanced conditions expand when active, and an applied-filter summary shows the current scope. Saved segments and audience reviews are collapsible. The segment and review name inputs have distinct IDs and labels. Explorer responses are discarded after account or page changes.
 
 Verification includes the Worker build, artifact validation, existing backend checks, and isolated DOM checks for label associations, sidebar expansion, filter submission, clearing, and no-result messaging. Visual checks use synthetic data; no production records are created by QA.
+
+## TanStack Table and browser preferences
+
+Customer explorer uses `@tanstack/table-core` 9.3.1 with vanilla JavaScript. `client/customer-table.js` is bundled into `public/customer-table.js` by the Worker build. The server owns filtering, all eight supported sort directions, and 50-row pagination. Table owns column visibility, sizing, and navigation state; it never sorts only the loaded page. Session-only column preferences contain no customer data.
+
+The automatic Debbie acknowledgement notice is disabled for the current application configuration, which has no added advertising or visitor-analytics scripts. Theme storage defaults to the current tab session. Saving appearance between visits requires the explicit setting on `/cookies/`, where it can also be withdrawn. Authentication and provider-managed storage remain separate. Reassess consent requirements before introducing optional tracking.

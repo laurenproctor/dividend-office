@@ -51,6 +51,24 @@ const member=db.prepare('SELECT id FROM portal_members WHERE client_id=?').get(a
 const revoked=(await call('/clients/'+b+'/invites','POST',{email:'bob@example.com'})).data;const rt=new URL(revoked.invitationUrl).searchParams.get('invite');const ri=db.prepare('SELECT id FROM portal_invites WHERE client_id=?').get(b);await call('/clients/'+b+'/revoke-invite','POST',{id:ri.id});assert.equal((await call('/accept','POST',{token:rt},'b')).status,410);
 const demo=await call('/demo','POST',{});assert.equal(demo.status,200);const demoId=demo.data.id;
 assert.equal((await call('/demo','POST',{},'b')).status,403);
+// Header sorts must order the full 120-customer dataset across server pages.
+for(const sort of ['name_asc','name_desc','spend_asc','spend_desc','orders_asc','orders_desc','last_order_asc','last_order_desc']){
+ const pages=[];
+ for(const offset of [0,50,100]){
+  const response=await call('/clients/'+demoId+'/customer-explorer?sort='+sort+'&offset='+offset+'&limit=50');
+  assert.equal(response.status,200);assert.equal(response.data.definition.sort,sort);assert.equal(response.data.total,120);pages.push(...response.data.items);
+ }
+ assert.equal(pages.length,120);assert.equal(new Set(pages.map(r=>JSON.stringify([r.source,r.customer_id]))).size,120);
+ const value=r=>sort.startsWith('name_')?(r.company||r.first_name+' '+r.last_name).toLowerCase():sort.startsWith('spend_')?Number(r.selected_spend):sort.startsWith('orders_')?Number(r.order_count):r.last_order;
+ for(let i=1;i<pages.length;i++){
+  const a=value(pages[i-1]),b=value(pages[i]);
+  if(sort.startsWith('last_order_')&&(!a||!b)){assert(!a?!b:true,'customers with no orders remain last');continue;}
+  assert(sort.endsWith('_asc')?a<=b:a>=b,sort+' orders across page boundaries');
+ }
+}
+const unsafeSort=await call('/clients/'+demoId+'/customer-explorer?sort='+encodeURIComponent('name; DROP TABLE portal_records'));
+assert.equal(unsafeSort.status,200);assert.equal(unsafeSort.data.definition.sort,'last_order_desc');
+
 assert.equal((await call('/clients/'+demoId+'/customer-explorer?minOrders=2&inactiveDays=90')).data.total,40);
 assert.equal((await call('/clients/'+demoId+'/customer-explorer?minOrders=2&inactiveDays=90&contactable=subscribed')).data.total,19);
 const demoAudience=await call('/clients/'+demoId+'/audience-snapshots','POST',{name:'Test demo audience',definition:{minOrders:2,inactiveDays:90}});assert.equal(demoAudience.data.rowCount,19);

@@ -2,8 +2,9 @@ from pathlib import Path
 import base64,json,mimetypes,hashlib,subprocess
 subprocess.run(["node_modules/.bin/esbuild","client/email-auth.js","--bundle","--minify","--format=iife","--outfile=public/email-auth.js"],check=True)
 root=Path(__file__).resolve().parent.parent
+subprocess.run(["node_modules/.bin/esbuild","client/customer-table.js","--bundle","--minify","--format=iife","--global-name=OfficeCustomerTable","--outfile=public/customer-table.js"],check=True)
 assets={}
-versions={name:hashlib.sha256((root/'public'/name).read_bytes()).hexdigest()[:12] for name in ['style.css','app.js','site-details.js','office-details.js','clerk.js','email-auth.js','portal.js','portal.css','portal-nav.js','dashboard.css','dashboard.js']}
+versions={name:hashlib.sha256((root/'public'/name).read_bytes()).hexdigest()[:12] for name in ['style.css','app.js','site-details.js','office-details.js','clerk.js','email-auth.js','portal.js','portal.css','portal-nav.js','dashboard.css','dashboard.js','customer-table.js']}
 for p in sorted((root/'public').rglob('*')):
  if not p.is_file():continue
  mime=mimetypes.guess_type(p.name)[0] or 'application/octet-stream'
