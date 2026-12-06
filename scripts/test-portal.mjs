@@ -165,3 +165,32 @@ const simultaneous=await Promise.all([
  call(base+'/engagements/'+fullId+'/draft','POST',{expectedHash:fullHash,terms:{...changed,service1:'Concurrent B'}})
 ]);assert.deepEqual(simultaneous.map(r=>r.status).sort(),[200,409]);
 console.log('Passed: append-only revision triggers and concurrent draft edit compare-and-swap. Local adapter only.');
+
+// Force an edit after the issue handler has read the draft, before its transaction.
+// A changed token must also reject same-text revisions (for example internal review).
+env.COMMERCIAL_LEGAL_APPROVED='1';
+const originalBatch=env.DB.batch;
+for(const changeBody of [false,true]){
+ const current=(await call(base+'/engagements')).data.engagements.find(e=>e.id===fullId);
+ const documentsBefore=db.prepare('SELECT COUNT(*) n FROM portal_documents').get().n;
+ const eventsBefore=db.prepare("SELECT COUNT(*) n FROM office_engagement_events WHERE engagement_id=? AND event='agreement.issued_and_owner_signed'").get(fullId).n;
+ let intercepted=false;
+ env.DB.batch=async function(statements){
+  if(statements[0].sql.includes('SET state=?,document_id=?')){
+   intercepted=true;
+   db.prepare('UPDATE office_engagements SET draft_token=?,draft_body=? WHERE id=?').run(crypto.randomUUID(),changeBody?current.draft_body+' Updated concurrently.':current.draft_body,fullId);
+  }
+  return originalBatch.call(this,statements);
+ };
+ try{
+  const rejected=await call(base+'/engagements/'+fullId+'/issue','POST',{signerName:'Owner',consent:true,bodyHash:current.draft_hash});
+  assert.ok(intercepted);
+  assert.equal(rejected.status,409);
+  assert.equal(record().state,'draft');
+  assert.equal(record().document_id,null);
+  assert.equal(record().owner_signed_at,null);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM portal_documents').get().n,documentsBefore);
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM office_engagement_events WHERE engagement_id=? AND event='agreement.issued_and_owner_signed'").get(fullId).n,eventsBefore);
+ }finally{env.DB.batch=originalBatch;}
+}
+console.log('Passed: edits during issuance reject stale signatures without issuing documents or execution events. Local interleaving only.');

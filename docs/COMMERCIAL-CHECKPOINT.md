@@ -104,3 +104,10 @@ A previously undetected syntax error and duplicated blocks in the feature branch
 19 offline test scripts pass, plus both application builds. New checks cover original text, all 29 sections, dates, cents, server-derived text/fees, draft isolation, stale edits, preserved revisions, review state, append-only triggers and two competing draft edits. No real service calls were used. These local tests do not establish remote D1 concurrency, visual/mobile acceptance or production readiness.
 
 New agreement sending/signing remain gated. Durable template approval, full execution/version evidence, lifecycle departments, financial corrections and the remaining operating-system phases remain pending. No production migration, deployment, client notification, invoice or payment occurred. Incremental infrastructure cost remains $0.
+
+
+## Issuance race repair
+
+Issuing an agreement now compares both the draft revision token and the exact reviewed body inside the conditional transaction update. An edit or internal-review revision committed after the issuing request reads the draft returns 409, leaving the engagement unsigned and creating no document or issuance event. This prevents signing one version while issuing another. No schema change is needed.
+
+The portal regression injects concurrent changes immediately before the issuance transaction, covering both changed text and a changed revision with identical text. Both application builds and all 19 offline scripts passed again. The original contract remains unchanged. Remote D1 interleaving and visual/mobile acceptance remain unverified; this repair makes no production-readiness claim. No deployment, migration, client notification or financial action occurred.

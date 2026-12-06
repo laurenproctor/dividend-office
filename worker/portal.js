@@ -144,7 +144,7 @@ async function engagementRoute(request,db,user,owner,client,action,env){
  if(!await db.prepare('SELECT id FROM portal_members WHERE client_id=? AND lower(email)=?').bind(id,e.signer_email).first())return json({error:'The designated signatory must first join this client account.'},409);
  // Conditional update and dependent insert run in one D1 transaction.
  const result=await db.batch([
- db.prepare('UPDATE office_engagements SET state=?,document_id=?,owner_signer=?,owner_actor=?,owner_email=?,owner_signed_at=?,owner_hash=?,updated_at=? WHERE id=? AND client_id=? AND state=?').bind('sent',doc,signer,user.userId,user.email,now,hash,now,e.id,id,'draft'),
+ db.prepare('UPDATE office_engagements SET state=?,document_id=?,owner_signer=?,owner_actor=?,owner_email=?,owner_signed_at=?,owner_hash=?,updated_at=? WHERE id=? AND client_id=? AND state=? AND draft_token=? AND draft_body=?').bind('sent',doc,signer,user.userId,user.email,now,hash,now,e.id,id,'draft',e.draft_token,e.draft_body),
  db.prepare('INSERT INTO portal_documents (id,client_id,title,kind,body,body_hash,required,created_at) SELECT ?,client_id,name,?,draft_body,?, ?,? FROM office_engagements WHERE id=? AND document_id=?').bind(doc,'Agreement',hash,'1',now,e.id,doc),
  db.prepare('INSERT INTO office_engagement_events (id,engagement_id,client_id,actor_id,event,created_at) SELECT ?,id,client_id,?,?,? FROM office_engagements WHERE id=? AND document_id=?').bind(crypto.randomUUID(),user.userId,'agreement.issued_and_owner_signed',now,e.id,doc)
  ]);
