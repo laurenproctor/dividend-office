@@ -132,3 +132,36 @@ db.prepare('UPDATE portal_documents SET body=? WHERE id=?').run('tampered',corru
 assert.equal((await call(base+'/sign','POST',{documentId:corrupt,bodyHash:corruptDoc.body_hash,signerName:'Alice',consent:true},'a')).status,409);
 assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[]);
 console.log('Passed: disabled commercial writes, invoice binding/duplicates, NET30, partial payments, duplicate payments, overpayments, tenant isolation and signature body-integrity checks.');
+// Full supplied template, server rendering and private revision history.
+const {officeAgreementFields,renderOfficeAgreement}=await import('../shared/agreement-template.js');
+const terms=Object.fromEntries(officeAgreementFields.map(f=>[f.key,f.key.endsWith('Date')||f.key.startsWith('milestone')?'2026-12-05':f.key.endsWith('Fee')||f.key==='initialTotal'?'100.00':'Synthetic '+f.label]));
+delete env.COMMERCIAL_WRITES_ENABLED;
+const full=await call(base+'/engagements','POST',{name:'Full agreement draft',signerEmail:'alice@example.com',terms,setupCents:999999});assert.equal(full.status,201,JSON.stringify(full.data));
+env.COMMERCIAL_WRITES_ENABLED='1';
+const fullId=full.data.id,record=()=>db.prepare('SELECT * FROM office_engagements WHERE id=?').get(fullId);
+assert.equal(record().setup_cents,10000,'server derives fees from structured terms');
+assert.equal(record().draft_body,renderOfficeAgreement(terms).body);
+let fullList=(await call(base+'/engagements')).data;
+let fullHash=fullList.engagements.find(e=>e.id===fullId).draft_hash;
+assert.equal((await call(base+'/engagements/'+fullId+'/draft','POST',{expectedHash:fullHash,terms},'a')).status,403);
+assert.equal((await call('/clients/'+b+'/engagements/'+fullId+'/draft','POST',{expectedHash:fullHash,terms})).status,409);
+assert.equal((await call(base+'/engagements/'+fullId+'/draft','POST',{expectedHash:'stale',terms})).status,409);
+const before=record().draft_body;const changed={...terms,service1:'Updated synthetic scope'};
+assert.equal((await call(base+'/engagements/'+fullId+'/draft','POST',{expectedHash:fullHash,terms:changed})).status,200);
+assert.equal(db.prepare('SELECT body FROM office_agreement_revisions WHERE engagement_id=? AND version=1').get(fullId).body,before);
+assert.equal((await call(base+'/engagements/'+fullId+'/draft','POST',{expectedHash:fullHash,terms})).status,409);
+fullHash=(await call(base+'/engagements')).data.engagements.find(e=>e.id===fullId).draft_hash;
+assert.equal((await call(base+'/engagements/'+fullId+'/review','POST',{expectedHash:fullHash})).data.status,'internal_review');
+assert.equal(db.prepare('SELECT COUNT(*) n FROM office_agreement_revisions WHERE engagement_id=?').get(fullId).n,3);
+assert.equal((await call(base+'/engagements','GET',null,'a')).data.draftRevisions.length,0);
+assert.ok(!(await call(base+'/engagements','GET',null,'a')).data.engagements.some(e=>e.id===fullId));
+delete env.COMMERCIAL_LEGAL_APPROVED;
+assert.equal((await call(base+'/engagements/'+fullId+'/issue','POST',{signerName:'Owner',consent:true,bodyHash:fullHash})).status,409);
+console.log('Passed: full-template server rendering, derived fees, owner-only edits, client isolation, stale revision rejection, preserved history, internal review and approval gate.');
+assert.throws(()=>db.prepare('UPDATE office_agreement_revisions SET body=? WHERE engagement_id=?').run('rewrite',fullId));
+assert.throws(()=>db.prepare('DELETE FROM office_agreement_revisions WHERE engagement_id=?').run(fullId));
+const simultaneous=await Promise.all([
+ call(base+'/engagements/'+fullId+'/draft','POST',{expectedHash:fullHash,terms:{...changed,service1:'Concurrent A'}}),
+ call(base+'/engagements/'+fullId+'/draft','POST',{expectedHash:fullHash,terms:{...changed,service1:'Concurrent B'}})
+]);assert.deepEqual(simultaneous.map(r=>r.status).sort(),[200,409]);
+console.log('Passed: append-only revision triggers and concurrent draft edit compare-and-swap. Local adapter only.');

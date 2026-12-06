@@ -221,7 +221,8 @@ export const office_engagements=sqliteTable('office_engagements',{
  owner_signed_at: text('owner_signed_at'),
  owner_hash: text('owner_hash'),
  created_at: text('created_at').notNull(),
- updated_at: text('updated_at').notNull()
+ updated_at: text('updated_at').notNull(),
+ draft_token: text('draft_token').notNull().default('')
 },t=>[check('office_engagements_state',sql`state IN ('draft','sent','executed','onboarding','active','suspended','closed','terminated','withdrawn')`),check('office_engagements_fees',sql`setup_cents>=0 AND project_cents>=0 AND monthly_cents>=0`),index('office_engagements_client').on(t.client_id,t.created_at),uniqueIndex('office_engagements_document_id_unique').on(t.document_id)]);
 export const office_engagement_events=sqliteTable('office_engagement_events',{
  id: text('id').primaryKey().notNull(),
@@ -254,3 +255,7 @@ export const office_payments=sqliteTable('office_payments',{
  created_by: text('created_by').notNull(),
  created_at: text('created_at').notNull()
 },t=>[check('office_payments_amount',sql`amount_cents>0`),index('office_payments_invoice').on(t.invoice_id),uniqueIndex('office_payments_client_id_reference_unique').on(t.client_id,t.reference)]);
+
+export const office_agreement_revisions=sqliteTable('office_agreement_revisions',{
+ id:text('id').primaryKey().notNull(),engagement_id:text('engagement_id').notNull().references(()=>office_engagements.id),client_id:text('client_id').notNull().references(()=>portal_clients.id),version:integer('version').notNull(),status:text('status').notNull(),terms_json:text('terms_json').notNull(),body:text('body').notNull(),body_hash:text('body_hash').notNull(),actor_id:text('actor_id').notNull(),created_at:text('created_at').notNull()
+},t=>[uniqueIndex('office_agreement_revisions_engagement_version_unique').on(t.engagement_id,t.version),check('office_agreement_revisions_status',sql`status IN ('draft','internal_review')`)]);

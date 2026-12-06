@@ -91,3 +91,16 @@ npm exec --yes --package wrangler@4.92.0 -- wrangler deploy --config cloudflare/
 ```
 
 Keep both commercial flags unset. Preserve original data and secrets, verify auth, tenant isolation and notification readiness before switching the existing gateway. An approved code rollback restores the previous Worker version; it does not undo additive migrations or delete new business records.
+
+
+## Full agreement and draft workflow completed
+
+The owner supplied the actual 29-section Client Services Agreement. Its original text is preserved byte-for-byte in contracts/client-services-agreement.md. shared/agreement-template.js preserves all numbered clauses, populates the bracketed fields and representative details, and inserts the engagement's authorized subprocessor list under section 21. The supplied wording has not been represented as legally approved. Initial total remains an explicit commercial field rather than an assumed billing obligation.
+
+The owner-only builder on Paperwork provides complete plain-text preview, persisted drafts, editing with optimistic conflict checks, version downloads and internal-review requests. The server renders structured fields and derives fee cents. New migration 0018 adds revision history and a draft compare-and-swap token; revision rows reject updates and deletion. This migration was tested locally only and has not been applied to production. Draft editing/internal review do not grant legal approval or send notifications. Client users cannot view draft bodies, revisions or the builder. Signatory email is fixed after draft creation in this UI.
+
+A previously undetected syntax error and duplicated blocks in the feature branch's browser portal script were repaired by restoring the current portal and adding the builder cleanly. Both old and new agreement code had been missed by backend-only artifact tests. The Sites build now parses every public JavaScript file before producing an artifact. New DOM tests cover owner/client rendering, labels, full preview, escaped markup and submission, using jsdom as a free development-only dependency.
+
+19 offline test scripts pass, plus both application builds. New checks cover original text, all 29 sections, dates, cents, server-derived text/fees, draft isolation, stale edits, preserved revisions, review state, append-only triggers and two competing draft edits. No real service calls were used. These local tests do not establish remote D1 concurrency, visual/mobile acceptance or production readiness.
+
+New agreement sending/signing remain gated. Durable template approval, full execution/version evidence, lifecycle departments, financial corrections and the remaining operating-system phases remain pending. No production migration, deployment, client notification, invoice or payment occurred. Incremental infrastructure cost remains $0.

@@ -10,5 +10,5 @@ const before=db.prepare('SELECT * FROM portal_clients').all();
 for(const f of readdirSync('drizzle').filter(f=>f.endsWith('.sql')&&!Object.hasOwn(hashes,f)).sort())db.exec(readFileSync('drizzle/'+f,'utf8'));
 assert.deepEqual(db.prepare('SELECT * FROM portal_clients').all(),before);
 assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[]);
-assert.equal(db.prepare("SELECT count(*) n FROM sqlite_master WHERE type='table' AND name LIKE 'office_%'").get().n,4);
+assert.equal(db.prepare("SELECT count(*) n FROM sqlite_master WHERE type='table' AND name LIKE 'office_%'").get().n,5);
 console.log('Passed: deployed migration hashes unchanged, populated baseline upgrade preserved client rows, additive commercial tables and foreign keys. Local only.');

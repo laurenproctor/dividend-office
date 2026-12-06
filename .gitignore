@@ -8,3 +8,5 @@ cloudflare/direct.jsonc
 
 dist/
 .audit/
+
+/public/agreement-builder.js

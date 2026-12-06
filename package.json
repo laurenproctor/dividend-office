@@ -16,7 +16,8 @@
   },
   "devDependencies": {
     "drizzle-kit": "0.31.10",
-    "drizzle-orm": "0.45.2"
+    "drizzle-orm": "0.45.2",
+    "jsdom": "26.1.0"
   },
   "dependencies": {
     "@neon/auth": "^0.8.2",

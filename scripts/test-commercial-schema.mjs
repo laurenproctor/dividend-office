@@ -6,7 +6,7 @@ import {getTableConfig} from 'drizzle-orm/sqlite-core';
 const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');
 const journal=JSON.parse(readFileSync('drizzle/meta/_journal.json'));
 for(const e of journal.entries){db.exec(readFileSync('drizzle/'+e.tag+'.sql','utf8'));const snap=JSON.parse(readFileSync('drizzle/meta/'+String(e.idx).padStart(4,'0')+'_snapshot.json'));assert.equal(snap.dialect,'sqlite');}
-for(const name of ['office_engagements','office_engagement_events','office_invoices','office_payments']){
+for(const name of ['office_engagements','office_engagement_events','office_invoices','office_payments','office_agreement_revisions']){
  const config=getTableConfig(schema[name]);const actual=db.prepare(`PRAGMA table_info('${name}')`).all();
  assert.deepEqual(actual.map(c=>c.name),config.columns.map(c=>c.name));
  for(const c of config.columns){const row=actual.find(a=>a.name===c.name);assert.equal(row.type.toLowerCase(),c.getSQLType());assert.equal(!!row.notnull,c.notNull);}

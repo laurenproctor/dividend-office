@@ -94,19 +94,40 @@ async function financialRoute(request,db,user,owner,client,action,env){
 
 async function engagementRoute(request,db,user,owner,client,action,env){
  const id=client.id, method=request.method;
- if(method!=='GET'&&env.COMMERCIAL_WRITES_ENABLED!=='1')return json({error:'Commercial writes require completed validation and deployment approval.'},503);
+ const draftOnly=action==='engagements'||/^engagements\/[a-f0-9-]{36}\/(draft|review)$/.test(action);
+ if(method!=='GET'&&!draftOnly&&env.COMMERCIAL_WRITES_ENABLED!=='1')return json({error:'Commercial execution requires completed validation and approval.'},503);
  if(action==='engagements'&&method==='GET'){
  const list=await rows(db,'SELECT e.*, d.body_hash,d.body,s.signer_name AS client_signer,s.signed_at AS client_signed_at FROM office_engagements e LEFT JOIN portal_documents d ON d.id=e.document_id AND d.client_id=e.client_id LEFT JOIN portal_signatures s ON s.document_id=e.document_id AND s.client_id=e.client_id WHERE e.client_id=? AND (e.state != ? OR ?=1) ORDER BY e.created_at DESC LIMIT 100',id,'draft',owner?1:0);
- return json({engagements:await Promise.all(list.map(async e=>({...e,draft_hash:e.state==='draft'?await hashText(e.draft_body):null})))});
+ const draftRevisions=owner?await rows(db,'SELECT * FROM office_agreement_revisions WHERE client_id=? ORDER BY version DESC',id):[];
+ return json({draftRevisions,engagements:await Promise.all(list.map(async e=>({...e,draft_hash:e.state==='draft'?await hashText(e.draft_body):null})))});
  }
  if(action==='engagements'&&method==='POST'){
  if(!owner)return json({error:'Only the office owner can create engagements.'},403);
- const b=await portalJSON(request,100000),name=short(b.name,160),body=short(b.body,60000),start=short(b.start,10),signer=short(b.signerEmail,254).toLowerCase();
- const fees=[b.setupCents,b.projectCents,b.monthlyCents];
+ const b=await portalJSON(request,100000),rendered=b.terms?renderOfficeAgreement(b.terms):null,name=short(b.name,160),body=rendered?.body||short(b.body,60000),start=rendered?.terms.startDate||short(b.start,10),signer=short(b.signerEmail,254).toLowerCase();
+ const fees=rendered?[rendered.setupCents,rendered.projectCents,rendered.monthlyCents]:[b.setupCents,b.projectCents,b.monthlyCents];
  if(!name||!body||!/^\d{4}-\d{2}-\d{2}$/.test(start)||!Number.isFinite(Date.parse(start))||new Date(start).toISOString().slice(0,10)!==start||!validEmail(signer)||!fees.every(n=>Number.isSafeInteger(n)&&n>=0&&n<=10000000000))return json({error:'Complete the agreement, start date, authorized signatory and fees.'},400);
  const eid=crypto.randomUUID(),now=nowISO();
- await db.batch([db.prepare('INSERT INTO office_engagements (id,client_id,name,state,draft_body,start_date,setup_cents,project_cents,monthly_cents,signer_email,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)').bind(eid,id,name,'draft',body,start,...fees,signer,now,now),db.prepare('INSERT INTO office_engagement_events (id,engagement_id,client_id,actor_id,event,created_at) VALUES (?,?,?,?,?,?)').bind(crypto.randomUUID(),eid,id,user.userId,'draft.created',now)]);
+ await db.batch([db.prepare('INSERT INTO office_engagements (id,client_id,name,state,draft_body,start_date,setup_cents,project_cents,monthly_cents,signer_email,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)').bind(eid,id,name,'draft',body,start,...fees,signer,now,now),db.prepare('INSERT INTO office_engagement_events (id,engagement_id,client_id,actor_id,event,created_at) VALUES (?,?,?,?,?,?)').bind(crypto.randomUUID(),eid,id,user.userId,'draft.created',now),...(rendered?[db.prepare('INSERT INTO office_agreement_revisions (id,engagement_id,client_id,version,status,terms_json,body,body_hash,actor_id,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)').bind(crypto.randomUUID(),eid,id,1,'draft',JSON.stringify(rendered.terms),body,await hashText(body),user.userId,now)]:[])]);
  return json({id:eid},201);
+ }
+ const draftMatch=/^engagements\/([a-f0-9-]{36})\/(draft|review)$/.exec(action);
+ if(draftMatch&&method==='POST'){
+ if(!owner)return json({error:'Only the owner can edit or review drafts.'},403);
+ const e=await db.prepare('SELECT * FROM office_engagements WHERE id=? AND client_id=?').bind(draftMatch[1],id).first();
+ if(!e||e.state!=='draft')return json({error:'Only an unissued draft can change.'},409);
+ const b=await portalJSON(request,100000);
+ if(b.expectedHash!==await hashText(e.draft_body))return json({error:'The draft changed. Reload before editing.'},409);
+ const previous=await db.prepare('SELECT * FROM office_agreement_revisions WHERE engagement_id=? AND client_id=? ORDER BY version DESC LIMIT 1').bind(e.id,id).first();
+ if(!previous)return json({error:'Recreate this legacy draft using the full agreement builder.'},409);
+ const rendered=renderOfficeAgreement(draftMatch[2]==='review'?JSON.parse(previous.terms_json):b.terms),nonce=crypto.randomUUID(),now=nowISO(),status=draftMatch[2]==='review'?'internal_review':'draft';
+ const hash=await hashText(rendered.body);
+ const result=await db.batch([
+ db.prepare('UPDATE office_engagements SET draft_body=?,start_date=?,setup_cents=?,project_cents=?,monthly_cents=?,draft_token=?,updated_at=? WHERE id=? AND client_id=? AND state=? AND draft_token=?').bind(rendered.body,rendered.terms.startDate,rendered.setupCents,rendered.projectCents,rendered.monthlyCents,nonce,now,e.id,id,'draft',e.draft_token),
+ db.prepare('INSERT INTO office_agreement_revisions (id,engagement_id,client_id,version,status,terms_json,body,body_hash,actor_id,created_at) SELECT ?,?,?,?,?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM office_engagements WHERE id=? AND client_id=? AND draft_token=?)').bind(crypto.randomUUID(),e.id,id,previous.version+1,status,JSON.stringify(rendered.terms),rendered.body,hash,user.userId,now,e.id,id,nonce),
+ db.prepare('INSERT INTO office_engagement_events (id,engagement_id,client_id,actor_id,event,created_at) SELECT ?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM office_engagements WHERE id=? AND draft_token=?)').bind(crypto.randomUUID(),e.id,id,user.userId,'draft.'+status,now,e.id,nonce)
+ ]);
+ if(!result[0].meta.changes)return json({error:'Draft changed. Reload.'},409);
+ return json({saved:true,status,version:previous.version+1,hash});
  }
  const match=/^engagements\/([a-f0-9-]{36})\/(issue|transition)$/.exec(action);
  if(!match||method!=='POST')return json({error:'Not found.'},404);
